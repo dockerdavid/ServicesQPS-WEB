@@ -124,11 +124,36 @@ const missing = computed(() => {
   return null;
 });
 
+/** Lleva la página a lo que falta (las casillas y la firma están DEBAJO del
+ *  documento y en el celular no se ven: antes el botón parecía no hacer nada). */
+const declSection = ref<HTMLElement | null>(null);
+const signSection = ref<HTMLElement | null>(null);
+const goTo = (el: HTMLElement | null) => {
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  el.classList.remove('qj-attention');
+  void el.offsetWidth;
+  el.classList.add('qj-attention');
+};
+
+// Al terminar de leer, bajar sola a las casillas.
+watch(reachedEnd, (v, old) => {
+  if (v && !old && !signed.value) setTimeout(() => goTo(declSection.value), 450);
+});
+
 const onNext = () => {
   if (signed.value) return emit('next');
   showErrors.value = true;
   if (missing.value) {
-    if (!reachedEnd.value) scroller.value?.focus();
+    if (!reachedEnd.value) {
+      scroller.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      keepReading();
+      scroller.value?.focus();
+    } else if (!allConsents.value) {
+      goTo(declSection.value);
+    } else {
+      goTo(signSection.value);
+    }
     return;
   }
   signError.value = null;
@@ -225,7 +250,7 @@ const confirmText = computed(() => {
       </div>
 
       <!-- declaraciones -->
-      <section class="qj-section" :aria-disabled="!reachedEnd">
+      <section ref="declSection" class="qj-section" :aria-disabled="!reachedEnd">
         <h2 class="qj-section__title">{{ t('consent.declarationsTitle') }}</h2>
         <div class="qj-fields" style="gap: 10px">
           <label v-for="k in (['read', 'authorize', 'esign'] as const)" :key="k" class="qj-check" :class="{ 'is-on': consents[k], 'is-disabled': !reachedEnd }">
@@ -238,7 +263,7 @@ const confirmText = computed(() => {
       </section>
 
       <!-- firma -->
-      <section class="qj-section">
+      <section ref="signSection" class="qj-section">
         <h2 class="qj-section__title">{{ t('consent.signatureTitle') }}</h2>
         <p v-if="lang === 'es'" class="qj-muted qj-small" style="margin: 0 0 10px">{{ t('consent.signsEnglish') }}</p>
         <div class="qj-fields">
@@ -294,4 +319,14 @@ const confirmText = computed(() => {
 .qj-sigpreview { margin-top: 14px; border: 1px dashed var(--line-2); border-radius: 12px; padding: 12px; display: flex; flex-direction: column; align-items: center; gap: 4px; background: #fdfcf9; }
 .qj-sigpreview img { max-width: 100%; height: 90px; object-fit: contain; }
 .qj-sigpreview small { color: var(--muted); border-top: 1px solid var(--line-2); padding-top: 4px; min-width: 60%; text-align: center; }
+
+.qj-attention {
+  animation: qj-attention 1.6s ease-out;
+  border-radius: 14px;
+}
+@keyframes qj-attention {
+  0% { box-shadow: 0 0 0 0 rgba(184, 134, 11, 0.55); }
+  40% { box-shadow: 0 0 0 8px rgba(184, 134, 11, 0.25); }
+  100% { box-shadow: 0 0 0 0 rgba(184, 134, 11, 0); }
+}
 </style>

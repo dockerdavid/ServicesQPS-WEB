@@ -20,7 +20,7 @@ export const toE164 = (v: string): string | null => {
   let d = digits(v);
   if (d.length === 11 && d.startsWith('1')) d = d.slice(1);
   if (d.length !== 10) return null;
-  if (/^[01]/.test(d) || /^\d[01]/.test(d.slice(3))) return null; // NANP: área y central no empiezan en 0/1
+  if (/^[01]/.test(d) || /^[01]/.test(d.slice(3))) return null; // NANP: área y central no empiezan en 0/1
   return `+1${d}`;
 };
 
