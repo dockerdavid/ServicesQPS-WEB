@@ -17,7 +17,6 @@ import {
     isOverSla,
     progressOf,
 } from './onboarding.constants';
-import { ONBOARDING_MOCK } from './onboarding.flags';
 import type { ApplicationStatus } from './onboarding.types';
 import { useOnboardingBadgeStore } from '../../store/onboarding-badge.store';
 import { useOnboardingRole } from './useOnboardingRole';
@@ -90,9 +89,6 @@ const noop = async () => undefined;
     >
         <template #header-button>
             <div class="flex flex-col gap-3 w-full">
-                <Message v-if="ONBOARDING_MOCK" severity="warn" size="small">
-                    Modo simulado (VITE_ONBOARDING_MOCK): los datos son de prueba.
-                </Message>
                 <Message v-if="isReadOnly" severity="info" size="small">
                     Solo lectura: las decisiones sobre los registros las toma un super admin.
                 </Message>

@@ -2,7 +2,8 @@
  * Chequeos automáticos calculados en el navegador a partir del detalle (no
  * reemplazan la revisión humana: solo señalan lo que merece una segunda mirada).
  */
-import type { AdminApplicationDetail } from './onboarding.types';
+import { FILE_KIND_LABELS } from './onboarding.constants';
+import type { AdminApplicationDetail, FileKind } from './onboarding.types';
 
 export type CheckLevel = 'ok' | 'warn' | 'error' | 'info';
 
@@ -91,7 +92,7 @@ export const ageOn = (dob: Date, on = today()): number => {
 
 export const legalNameOf = (app: AdminApplicationDetail): string => {
   const account = app.steps.account?.data ?? {};
-  return `${app.firstName ?? account.firstName ?? ''} ${app.lastName ?? account.lastName ?? ''}`.trim();
+  return `${app.applicant?.firstName ?? account.firstName ?? ''} ${app.applicant?.lastName ?? account.lastName ?? ''}`.trim();
 };
 
 const similarityCheck = (key: string, label: string, other: string | undefined, legal: string): CheckResult => {
@@ -101,6 +102,15 @@ const similarityCheck = (key: string, label: string, other: string | undefined, 
   if (score >= 0.85) return { key, label, level: 'ok', detail: `"${other}" coincide con el nombre legal (${pct}%).` };
   if (score >= 0.6) return { key, label, level: 'warn', detail: `"${other}" se parece al nombre legal "${legal}" (${pct}%). Verifica.` };
   return { key, label, level: 'error', detail: `"${other}" NO coincide con el nombre legal "${legal}" (${pct}%).` };
+};
+
+const expiryCheck = (key: string, label: string, value: string | undefined, warnDays: number): CheckResult => {
+  const exp = parseDate(value);
+  if (!exp) return { key, label, level: 'info', detail: 'Sin fecha de vencimiento.' };
+  const d = daysUntil(exp);
+  if (d < 0) return { key, label, level: 'error', detail: `Vencido hace ${-d} día(s) (${value}).` };
+  if (d <= warnDays) return { key, label, level: 'warn', detail: `Vence en ${d} día(s) (${value}).` };
+  return { key, label, level: 'ok', detail: `Vigente hasta ${value}.` };
 };
 
 /** Chequeos síncronos (todo lo que sale del payload del detalle). */
@@ -114,21 +124,14 @@ export const computeChecks = (app: AdminApplicationDetail): CheckResult[] => {
   const legal = legalNameOf(app);
 
   // 1. Vencimiento del ID
-  const exp = parseDate(identity.expirationDate);
-  if (!exp) results.push({ key: 'id_expiry', label: 'Vencimiento del ID', level: 'info', detail: 'Sin fecha de vencimiento.' });
-  else {
-    const d = daysUntil(exp);
-    if (d < 0) results.push({ key: 'id_expiry', label: 'Vencimiento del ID', level: 'error', detail: `Vencido hace ${-d} día(s) (${identity.expirationDate}).` });
-    else if (d <= 30) results.push({ key: 'id_expiry', label: 'Vencimiento del ID', level: 'warn', detail: `Vence en ${d} día(s) (${identity.expirationDate}).` });
-    else results.push({ key: 'id_expiry', label: 'Vencimiento del ID', level: 'ok', detail: `Vigente hasta ${identity.expirationDate}.` });
-  }
+  results.push(expiryCheck('id_expiry', 'Vencimiento del ID', identity.idExpiration, 30));
 
-  // 2. Mayor de edad
-  const dob = parseDate(identity.dateOfBirth);
-  if (!dob) results.push({ key: 'age', label: 'Edad ≥ 18', level: 'info', detail: 'Sin fecha de nacimiento.' });
-  else {
-    const age = ageOn(dob);
-    results.push(age >= 18
+  // 2. Mayor de edad (el API calcula la edad: la fecha de nacimiento no viaja)
+  const age = app.identityChecks?.age;
+  if (age === null || age === undefined) {
+    results.push({ key: 'age', label: 'Edad ≥ 18', level: 'info', detail: identity.dateOfBirthSet ? 'No se pudo calcular.' : 'Sin fecha de nacimiento.' });
+  } else {
+    results.push(app.identityChecks?.isAdult
       ? { key: 'age', label: 'Edad ≥ 18', level: 'ok', detail: `${age} años.` }
       : { key: 'age', label: 'Edad ≥ 18', level: 'error', detail: `Menor de edad: ${age} años.` });
   }
@@ -138,44 +141,46 @@ export const computeChecks = (app: AdminApplicationDetail): CheckResult[] => {
 
   // 4. W-9: nombre y TIN
   results.push(similarityCheck('w9_name', 'Nombre en W-9 vs nombre legal', w9.name, legal));
-  if (w9.tinLast4 && (ssn.ssnLast4 || ssn.tinLast4)) {
-    const stepLast4 = ssn.ssnLast4 ?? ssn.tinLast4;
-    const sameType = !w9.tinType || !ssn.taxIdType || w9.tinType === ssn.taxIdType;
-    if (w9.tinLast4 === stepLast4 && sameType) {
-      results.push({ key: 'w9_tin', label: 'TIN del W-9 vs paso SSN', level: 'ok', detail: `Coinciden (…${stepLast4}, ${String(ssn.taxIdType ?? '').toUpperCase()}).` });
+  const stepLast4 = ssn.ssnLast4;
+  if (w9.tinLast4 && stepLast4) {
+    // En el W-9 el ITIN va en la casilla SSN.
+    const stepType = ssn.taxIdType === 'ein' ? 'ein' : 'ssn';
+    const sameType = !w9.tinType || w9.tinType === stepType;
+    const typeLabel = String(ssn.taxIdType ?? 'ssn').toUpperCase();
+    if (w9.tinPrefilled) {
+      results.push({ key: 'w9_tin', label: 'TIN del W-9 vs paso SSN', level: 'ok', detail: `Tomado del paso SSN (${typeLabel} …${stepLast4}).` });
+    } else if (w9.tinLast4 === stepLast4 && sameType) {
+      results.push({ key: 'w9_tin', label: 'TIN del W-9 vs paso SSN', level: 'ok', detail: `Coinciden (${typeLabel} …${stepLast4}).` });
     } else {
       results.push({
-        key: 'w9_tin', label: 'TIN del W-9 vs paso SSN', level: 'error',
-        detail: `W-9: ${String(w9.tinType ?? '?').toUpperCase()} …${w9.tinLast4} · Paso SSN: ${String(ssn.taxIdType ?? '?').toUpperCase()} …${stepLast4}.`,
+        key: 'w9_tin', label: 'TIN del W-9 vs paso SSN', level: 'warn',
+        detail: `W-9: ${String(w9.tinType ?? '?').toUpperCase()} …${w9.tinLast4} · Paso SSN: ${typeLabel} …${stepLast4}. Puede ser un EIN de su negocio: verifica.`,
       });
     }
   } else {
     results.push({ key: 'w9_tin', label: 'TIN del W-9 vs paso SSN', level: 'info', detail: 'Falta el TIN en alguno de los dos pasos.' });
   }
 
-  // 5. Permiso de trabajo vigente (si aplica)
-  if (permit.required) {
-    const pexp = parseDate(permit.expirationDate);
-    if (!pexp) results.push({ key: 'permit', label: 'Permiso de trabajo', level: 'warn', detail: 'Requiere permiso pero no tiene vencimiento.' });
-    else {
-      const d = daysUntil(pexp);
-      results.push(d < 0
-        ? { key: 'permit', label: 'Permiso de trabajo', level: 'error', detail: `Vencido (${permit.expirationDate}).` }
-        : { key: 'permit', label: 'Permiso de trabajo', level: d <= 60 ? 'warn' : 'ok', detail: `Vigente hasta ${permit.expirationDate}${d <= 60 ? ` (${d} días)` : ''}.` });
-    }
+  // 5. Confirmaciones dobles (SSN y cuenta)
+  if (stepLast4 && !ssn.taxIdConfirmed) results.push({ key: 'ssn_confirm', label: 'SSN confirmado', level: 'error', detail: 'El número no se confirmó dos veces.' });
+  if (banking.accountLast4 && !banking.accountNumberConfirmed) results.push({ key: 'account_confirm', label: 'Cuenta confirmada', level: 'error', detail: 'El número de cuenta no se confirmó dos veces.' });
+
+  // 6. Permiso de trabajo vigente (si aplica)
+  if (permit.needsWorkPermit === true) {
+    results.push(expiryCheck('permit', 'Permiso de trabajo', permit.permitExpiration, 60));
   }
 
-  // 6. Documentos obligatorios
+  // 7. Documentos obligatorios
   const kinds = new Set(app.files.map((f) => f.kind));
   const needed: string[] = ['profile_photo', 'id_front'];
   if (identity.idType && identity.idType !== 'passport') needed.push('id_back');
-  if (permit.required) needed.push('work_permit');
+  if (permit.needsWorkPermit === true) needed.push('work_permit');
   const missing = needed.filter((k) => !kinds.has(k as any));
   results.push(missing.length
-    ? { key: 'files', label: 'Archivos obligatorios', level: 'error', detail: `Faltan: ${missing.join(', ')}.` }
+    ? { key: 'files', label: 'Archivos obligatorios', level: 'error', detail: `Faltan: ${missing.map((k) => FILE_KIND_LABELS[k as FileKind] ?? k).join(', ')}.` }
     : { key: 'files', label: 'Archivos obligatorios', level: 'ok', detail: 'Están todos.' });
 
-  // 7. Firmas
+  // 8. Firmas
   results.push(app.consent.signed
     ? { key: 'consent', label: 'Consentimiento firmado', level: 'ok', detail: `Versión ${app.consent.version ?? '—'}.` }
     : { key: 'consent', label: 'Consentimiento firmado', level: 'error', detail: 'No ha firmado QPS-LEGAL-001.' });
@@ -197,8 +202,8 @@ export const computeDuplicateCheck = async (
   let dups = app.duplicates;
   if (!dups) {
     const account = app.steps.account?.data ?? {};
-    const email = (app.email ?? account.email ?? '').toLowerCase();
-    const phone = app.phone ?? account.phone ?? '';
+    const email = (app.applicant?.email ?? account.email ?? '').toLowerCase();
+    const phone = app.applicant?.phone ?? account.phone ?? '';
     const [byEmail, byPhone] = await Promise.all([find(email), find(phone)]);
     dups = [
       ...byEmail.filter((u) => (u.email ?? '').toLowerCase() === email).map((u) => ({ field: 'email' as const, userId: u.id, name: u.name, value: u.email })),

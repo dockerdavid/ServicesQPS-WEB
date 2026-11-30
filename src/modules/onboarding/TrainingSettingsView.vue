@@ -3,7 +3,6 @@ import { computed, onMounted, ref } from 'vue';
 import { Button, InputNumber, InputText, Message, Skeleton, Tag, ToggleSwitch, useToast } from 'primevue';
 import BaseLayout from '../../layouts/BaseLayout.vue';
 import { OnboardingAdminServices } from './onboarding-admin.services';
-import { ONBOARDING_MOCK } from './onboarding.flags';
 import type { TrainingKey, TrainingVideo } from './onboarding.types';
 import { useOnboardingRole } from './useOnboardingRole';
 import { getApiErrorMessage } from '../../utils/api-error-message';
@@ -17,7 +16,7 @@ const KEY_INFO: Record<TrainingKey, { label: string; hint: string; icon: string 
     cleaning_tips: { label: 'Video 2 · Tips de limpieza', hint: 'Recomendaciones y estándares de limpieza de QPS.', icon: 'pi pi-sparkles' },
 };
 
-const blank = (key: TrainingKey, order: number): TrainingVideo => ({ key, title_es: '', title_en: '', videoUrl_es: '', videoUrl_en: '', required: true, order });
+const blank = (key: TrainingKey, order: number): TrainingVideo => ({ key, title_es: '', title_en: '', videoUrl_es: '', videoUrl_en: '', required: true, order, durationSec: null });
 
 const videos = ref<TrainingVideo[]>([]);
 const original = ref('');
@@ -44,7 +43,10 @@ const isUrl = (v: string) => /^https:\/\/[^\s]+$/i.test(v.trim());
 const errorsOf = (v: TrainingVideo) => {
     const errors: string[] = [];
     if (!v.title_es.trim() || !v.title_en.trim()) errors.push('Faltan títulos.');
-    if (!isUrl(v.videoUrl_es) || !isUrl(v.videoUrl_en)) errors.push('Las dos URLs deben empezar con https://');
+    const urls = [v.videoUrl_es, v.videoUrl_en].map((u) => (u ?? '').trim());
+    if (urls.some((u) => u && !isUrl(u))) errors.push('Las URLs deben empezar con https://');
+    // Si falta un idioma, la app usa el video del otro.
+    else if (v.required && urls.every((u) => !u)) errors.push('Falta el video (al menos en un idioma).');
     return errors;
 };
 const valid = computed(() => videos.value.every((v) => !errorsOf(v).length) && new Set(videos.value.map((v) => v.order)).size === videos.value.length);
@@ -54,7 +56,7 @@ const save = async () => {
     if (!valid.value || saving.value) return;
     saving.value = true;
     try {
-        const payload = videos.value.map((v) => ({ ...v, title_es: v.title_es.trim(), title_en: v.title_en.trim(), videoUrl_es: v.videoUrl_es.trim(), videoUrl_en: v.videoUrl_en.trim() }));
+        const payload = videos.value.map((v) => ({ ...v, title_es: v.title_es.trim(), title_en: v.title_en.trim(), videoUrl_es: (v.videoUrl_es ?? '').trim(), videoUrl_en: (v.videoUrl_en ?? '').trim() }));
         const res = await OnboardingAdminServices.saveTraining(payload);
         if (!res.pending) {
             toast.add({ severity: 'success', summary: 'Capacitación guardada', life: 3000 });
@@ -82,7 +84,6 @@ const breadcrumbRoutes = [{ label: 'Capacitación', to: { name: 'training-settin
         <template #header-button>
             <div class="flex flex-wrap items-center justify-between gap-3 w-full">
                 <div class="flex flex-col gap-2">
-                    <Message v-if="ONBOARDING_MOCK" severity="warn" size="small">Modo simulado: datos de prueba.</Message>
                     <Message v-if="isReadOnly" severity="info" size="small">Solo lectura.</Message>
                     <span class="text-sm text-gray-500">
                         Las cleaners aprobadas ven estos videos en la app, en este orden, sin poder adelantar. Al terminar todos los obligatorios quedan activas.
@@ -127,6 +128,10 @@ const breadcrumbRoutes = [{ label: 'Capacitación', to: { name: 'training-settin
                         <div class="flex items-center gap-2">
                             <label :for="`${v.key}-order`" class="text-sm">Orden</label>
                             <InputNumber v-model="v.order" :input-id="`${v.key}-order`" :min="1" :max="9" show-buttons input-class="w-12" :disabled="!canManage" />
+                        </div>
+                        <div class="flex items-center gap-2" v-tooltip.top="'Opcional. Si se indica, el anti-salto usa esta duración en vez de la que reporta el reproductor.'">
+                            <label :for="`${v.key}-duration`" class="text-sm">Duración (s)</label>
+                            <InputNumber v-model="v.durationSec" :input-id="`${v.key}-duration`" :min="1" :max="86400" :use-grouping="false" input-class="w-20" placeholder="auto" :disabled="!canManage" />
                         </div>
                     </div>
                     <Message v-for="err in errorsOf(v)" :key="err" severity="warn" size="small">{{ err }}</Message>

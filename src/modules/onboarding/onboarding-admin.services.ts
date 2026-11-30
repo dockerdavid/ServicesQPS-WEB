@@ -1,7 +1,6 @@
 import { apiServicesQps } from '../../api/api';
 import { useGlobalStateStore } from '../../store/auth.store';
 import { isPendingApproval, type PendingApprovalResponse } from '../../utils/pending-approval';
-import { ONBOARDING_MOCK } from './onboarding.flags';
 
 import type {
   AdminApplicationDetail,
@@ -13,9 +12,6 @@ import type {
   RevealField,
   TrainingVideo,
 } from './onboarding.types';
-
-/** El mock va en su propio chunk: en producción nunca se descarga. */
-const mock = async () => (await import('./onboarding.mock')).OnboardingMock;
 
 const emptyPage = <T>(): PageDto<T> => ({
   data: [],
@@ -55,7 +51,6 @@ export class OnboardingAdminServices {
     const store = useGlobalStateStore();
     if (!silent) store.setIsLoading(true);
     try {
-      if (ONBOARDING_MOCK) return await (await mock()).listApplications({ status, search, page, take });
       const params = new URLSearchParams({ page: String(page), take: String(take) });
       if (status) params.set('status', status);
       if (search?.trim()) params.set('search', search.trim());
@@ -70,56 +65,47 @@ export class OnboardingAdminServices {
 
   /** Solicitudes enviadas sin tomar (badge del menú). */
   static async countSubmitted(): Promise<number> {
-    if (ONBOARDING_MOCK) return (await (await mock()).listApplications({ status: 'submitted', page: 1, take: 1 })).meta.totalCount;
     const { data } = await apiServicesQps.get<PageDto<unknown>>('/admin/onboarding/applications?status=submitted&page=1&take=1');
     return Number(data?.meta?.totalCount ?? 0);
   }
 
   static async getApplication(id: string): Promise<AdminApplicationDetail> {
-    if (ONBOARDING_MOCK) return (await mock()).getApplication(id);
     const { data } = await apiServicesQps.get<AdminApplicationDetail>(`/admin/onboarding/applications/${id}`);
     return data;
   }
 
   static async reveal(id: string, field: RevealField, reason: string): Promise<ActionResult<{ field: RevealField; value: string }>> {
-    if (ONBOARDING_MOCK) return { pending: false, data: await (await mock()).reveal(id, field, reason) };
     const { data } = await apiServicesQps.post(`/admin/onboarding/applications/${id}/reveal`, { field, reason });
     return wrap(data);
   }
 
   /** Archivo como Blob con el token (nunca como <img src> directo ni iframe). */
   static async getFile(fileId: string): Promise<Blob> {
-    if (ONBOARDING_MOCK) return (await mock()).getFile(fileId);
     const { data } = await apiServicesQps.get(`/admin/onboarding/files/${fileId}`, { responseType: 'blob' });
     return data as Blob;
   }
 
   static async startReview(id: string): Promise<ActionResult<AdminApplicationDetail>> {
-    if (ONBOARDING_MOCK) return { pending: false, data: await (await mock()).startReview(id) };
     const { data } = await apiServicesQps.post(`/admin/onboarding/applications/${id}/start-review`, {});
     return wrap(data);
   }
 
   static async approve(id: string, body: { username?: string; notes?: string }): Promise<ActionResult<ApproveResult>> {
-    if (ONBOARDING_MOCK) return { pending: false, data: await (await mock()).approve(id, body) };
     const { data } = await apiServicesQps.post(`/admin/onboarding/applications/${id}/approve`, body);
     return wrap(data);
   }
 
   static async reject(id: string, reason: string): Promise<ActionResult<AdminApplicationDetail>> {
-    if (ONBOARDING_MOCK) return { pending: false, data: await (await mock()).reject(id, reason) };
     const { data } = await apiServicesQps.post(`/admin/onboarding/applications/${id}/reject`, { reason });
     return wrap(data);
   }
 
   static async requestChanges(id: string, changeRequests: ChangeRequest[]): Promise<ActionResult<AdminApplicationDetail>> {
-    if (ONBOARDING_MOCK) return { pending: false, data: await (await mock()).requestChanges(id, changeRequests) };
     const { data } = await apiServicesQps.post(`/admin/onboarding/applications/${id}/request-changes`, { changeRequests });
     return wrap(data);
   }
 
   static async getAudit(applicationId: string): Promise<AuditEntry[]> {
-    if (ONBOARDING_MOCK) return (await mock()).audit(applicationId);
     const { data } = await apiServicesQps.get(`/admin/onboarding/audit?applicationId=${encodeURIComponent(applicationId)}`);
     return asArray<AuditEntry>(data);
   }
@@ -128,7 +114,6 @@ export class OnboardingAdminServices {
    *  búsqueda de usuarios que ya existe (`POST /users/search`). */
   static async findUsersMatching(value: string): Promise<{ id: string; name: string; email?: string; phoneNumber?: string }[]> {
     if (!value) return [];
-    if (ONBOARDING_MOCK) return (await mock()).findUsersBy(value);
     try {
       const { data } = await apiServicesQps.post('/users/search?page=1&take=10&status=all', { searchWord: value });
       return asArray(data);
@@ -138,14 +123,23 @@ export class OnboardingAdminServices {
   }
 
   static async getTraining(): Promise<TrainingVideo[]> {
-    if (ONBOARDING_MOCK) return (await mock()).getTraining();
     const { data } = await apiServicesQps.get('/admin/onboarding/training');
     return asArray<TrainingVideo>(data);
   }
 
   static async saveTraining(videos: TrainingVideo[]): Promise<ActionResult<TrainingVideo[]>> {
-    if (ONBOARDING_MOCK) return { pending: false, data: await (await mock()).putTraining(videos) };
-    const { data } = await apiServicesQps.put('/admin/onboarding/training', videos);
+    // El API rechaza campos desconocidos: se manda exactamente el DTO.
+    const body = videos.map((v) => ({
+      key: v.key,
+      title_es: v.title_es ?? '',
+      title_en: v.title_en ?? '',
+      videoUrl_es: (v.videoUrl_es ?? '').trim(),
+      videoUrl_en: (v.videoUrl_en ?? '').trim(),
+      required: Boolean(v.required),
+      order: Number(v.order) || 0,
+      ...(v.durationSec ? { durationSec: Math.round(Number(v.durationSec)) } : {}),
+    }));
+    const { data } = await apiServicesQps.put('/admin/onboarding/training', body);
     return wrap(data);
   }
 }

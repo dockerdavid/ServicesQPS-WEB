@@ -7,7 +7,7 @@ import { onMounted, ref } from 'vue';
 import { Button, Card, Column, DataTable, Tag, useToast } from 'primevue';
 import { LegalAdminServices } from '../../onboarding/legal-admin.services';
 import { saveBlob } from '../../onboarding/onboarding-admin.services';
-import { formatDateTime } from '../../onboarding/onboarding.constants';
+import { formatDateTime, signatureFileName, signatureLabel } from '../../onboarding/onboarding.constants';
 import type { LegalSignature, OnboardingUserStatus } from '../../onboarding/onboarding.types';
 import { getApiErrorMessage } from '../../../utils/api-error-message';
 
@@ -33,7 +33,7 @@ const download = async (sig: LegalSignature) => {
     downloading.value = sig.id;
     try {
         const blob = await LegalAdminServices.getSignaturePdf(sig.id);
-        saveBlob(blob, `${sig.code}_v${sig.version}_${sig.language}_${sig.fullName.replace(/\s+/g, '_')}.pdf`);
+        saveBlob(blob, signatureFileName(sig));
     } catch (e) {
         toast.add({ severity: 'error', summary: 'No se pudo descargar', detail: getApiErrorMessage(e), life: 5000 });
     } finally {
@@ -53,14 +53,14 @@ const download = async (sig: LegalSignature) => {
         </template>
         <template #subtitle>
             <span v-if="onboardingStatus === 'training_pending'">Aprobada por auto-registro: debe terminar los videos de capacitación en la app.</span>
-            <span v-else>Consentimiento y re-aceptaciones de documentos legales.</span>
+            <span v-else>Consentimiento de datos, W-9 y re-aceptaciones de documentos legales.</span>
         </template>
         <template #content>
             <p v-if="failed" class="text-sm text-gray-500 m-0">No se pudo cargar el historial de firmas.</p>
             <DataTable v-else :value="signatures" :loading="loading" size="small" scrollable>
                 <template #empty>Este usuario no ha firmado documentos todavía.</template>
                 <Column header="Documento" style="min-width: 12rem">
-                    <template #body="{ data }">{{ data.code }} v{{ data.version }} · {{ data.language.toUpperCase() }}</template>
+                    <template #body="{ data }">{{ signatureLabel(data) }}</template>
                 </Column>
                 <Column header="Firmado (NY)" style="min-width: 11rem">
                     <template #body="{ data }">{{ formatDateTime(data.signedAt) }}</template>
@@ -78,7 +78,7 @@ const download = async (sig: LegalSignature) => {
                 </Column>
                 <Column header="" style="width: 7rem">
                     <template #body="{ data }">
-                        <Button label="PDF" icon="pi pi-download" size="small" text :loading="downloading === data.id" @click="download(data)" />
+                        <Button label="PDF" icon="pi pi-download" size="small" text :disabled="!data.pdfUrl" :loading="downloading === data.id" @click="download(data)" />
                     </template>
                 </Column>
             </DataTable>

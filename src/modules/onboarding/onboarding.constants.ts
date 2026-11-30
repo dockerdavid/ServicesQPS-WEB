@@ -1,5 +1,5 @@
 import moment from 'moment-timezone';
-import type { ApplicationListItem, ApplicationStatus, FileKind, StepKey } from './onboarding.types';
+import { W9_CODE, type ApplicationListItem, type ApplicationStatus, type FileKind, type LegalSignature, type StepKey } from './onboarding.types';
 
 export const STATUS_LABELS: Record<ApplicationStatus, string> = {
   draft: 'Borrador',
@@ -70,31 +70,39 @@ export const REVIEW_SLA_HOURS = 24;
 /** Estados en los que el SLA corre (la pelota la tiene QPS). */
 export const SLA_STATUSES: ApplicationStatus[] = ['submitted', 'in_review'];
 
-export const applicantName = (row: Partial<ApplicationListItem> & { steps?: any }): string => {
+type ContactSource = Partial<ApplicationListItem> & { applicant?: { firstName?: string | null; lastName?: string | null; email?: string | null; phone?: string | null }; steps?: any };
+
+/** Nombre del aspirante: raíz (listado), `applicant` (detalle) o el paso account. */
+export const applicantName = (row: ContactSource): string => {
   const account = row.steps?.account?.data ?? {};
-  const first = row.firstName ?? account.firstName ?? '';
-  const last = row.lastName ?? account.lastName ?? '';
+  const first = row.applicant?.firstName ?? row.firstName ?? account.firstName ?? '';
+  const last = row.applicant?.lastName ?? row.lastName ?? account.lastName ?? '';
   return `${first} ${last}`.trim() || '—';
 };
 
-export const applicantContact = (row: Partial<ApplicationListItem> & { steps?: any }) => {
+export const applicantContact = (row: ContactSource) => {
   const account = row.steps?.account?.data ?? {};
   return {
-    email: row.email ?? account.email ?? '',
-    phone: row.phone ?? account.phone ?? '',
+    email: row.applicant?.email ?? row.email ?? account.email ?? '',
+    phone: row.applicant?.phone ?? row.phone ?? account.phone ?? '',
   };
 };
 
-/** % de pasos completos. `work_permit` cuenta como completo si no aplica. */
-export const progressOf = (row: Partial<ApplicationListItem> & { steps?: any }): number => {
-  if (typeof row.progress === 'number') return Math.round(row.progress);
-  const steps = row.steps ?? {};
-  const done = REVIEWABLE_STEPS.filter((key) => {
-    const step = steps[key];
-    if (key === 'work_permit' && step?.data?.required === false) return true;
-    return Boolean(step?.complete);
-  }).length;
-  return Math.round((done / REVIEWABLE_STEPS.length) * 100);
+/** Pasos con datos que guarda el API (`stepsComplete` del listado cuenta estos). */
+const STORED_STEPS = 8;
+
+/**
+ * % de avance. Detalle: pasos revisables completos (consentimiento incluido; el
+ * permiso de trabajo que no aplica ya viene completo). Listado: `stepsComplete`.
+ */
+export const progressOf = (row: ContactSource): number => {
+  const steps = row.steps;
+  if (steps && Object.keys(steps).length) {
+    const done = REVIEWABLE_STEPS.filter((key) => Boolean(steps[key]?.complete)).length;
+    return Math.round((done / REVIEWABLE_STEPS.length) * 100);
+  }
+  if (['submitted', 'in_review', 'approved'].includes(String(row.status))) return 100;
+  return Math.min(100, Math.round(((row.stepsComplete ?? 0) / STORED_STEPS) * 100));
 };
 
 export const hoursSince = (iso?: string | null): number | null => {
@@ -130,3 +138,15 @@ export const formatBytes = (size?: number): string => {
 };
 
 export const LANG_LABELS: Record<string, string> = { es: 'Español', en: 'English' };
+
+/** Nombre legible de una firma: "QPS-LEGAL-001 v1.0 · ES" o "Formulario W-9 (Rev. March 2024)". */
+export const signatureLabel = (sig: Pick<LegalSignature, 'code' | 'version' | 'language'>): string =>
+  sig.code === W9_CODE ? `Formulario W-9 (${sig.version})` : `${sig.code} v${sig.version} · ${String(sig.language ?? '').toUpperCase()}`;
+
+/** Nombre de archivo para guardar el PDF firmado. */
+export const signatureFileName = (sig: Pick<LegalSignature, 'code' | 'version' | 'language' | 'fullName' | 'signedAt'>): string => {
+  const who = (sig.fullName ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '');
+  const date = sig.signedAt ? String(sig.signedAt).slice(0, 10) : '';
+  const base = sig.code === W9_CODE ? 'W-9' : `${sig.code}_v${sig.version}_${String(sig.language ?? '').toUpperCase()}`;
+  return [base, who, date].filter(Boolean).join('_') + '.pdf';
+};

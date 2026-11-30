@@ -33,11 +33,16 @@ export type RevealField = 'ssn' | 'accountNumber' | 'routingNumber' | 'idNumber'
 
 export type Lang = 'en' | 'es';
 
+/** Archivo en el detalle admin. Se descarga con el JWT por `url`
+ *  (`/admin/onboarding/files/:fileId`); `restricted` = el rol no puede verlo (SSN/banco para rol 9). */
 export interface ApplicationFile {
   fileId: string;
   kind: FileKind;
   mime: string;
   size: number;
+  createdAt?: string;
+  url?: string;
+  restricted?: boolean;
   previewUrl?: string;
 }
 
@@ -68,36 +73,44 @@ export interface ApplicationView {
   rejectionReason?: string | null;
 }
 
-/** Fila del listado (`GET /admin/onboarding/applications`). El contrato solo dice
- *  `PageDto`; se aceptan los datos de contacto en la raíz o dentro de `steps.account`. */
+/** Fila del listado (`GET /admin/onboarding/applications`, PageDto). */
 export interface ApplicationListItem {
   id: string;
   status: ApplicationStatus;
   language: Lang;
-  firstName?: string;
-  lastName?: string;
-  email?: string;
-  phone?: string;
-  /** 0-100. Si el API no lo manda se calcula con `steps`. */
-  progress?: number;
+  firstName?: string | null;
+  lastName?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  userId?: string | null;
+  /** Pasos guardados con `complete: true` (de los 10 del wizard, tal como están en BD). */
+  stepsComplete?: number;
+  /** Solo en el detalle (para calcular el avance con los pasos reales). */
   steps?: Partial<Record<StepKey, Pick<StepState, 'complete'> & Partial<StepState>>>;
   submittedAt?: string | null;
+  decidedAt?: string | null;
   createdAt?: string;
-  updatedAt?: string;
+  lastActivityAt?: string | null;
 }
 
 /** Detalle admin (`GET /admin/onboarding/applications/:id`): ApplicationView +
- *  datos de contacto/fechas. Sensibles enmascarados (ssnLast4, accountLast4…). */
+ *  contacto (`applicant`) y fechas. Sensibles enmascarados (ssnLast4, accountLast4…). */
 export interface AdminApplicationDetail extends ApplicationView {
-  firstName?: string;
-  lastName?: string;
-  email?: string;
-  phone?: string;
+  files: ApplicationFile[];
+  applicant: { firstName?: string | null; lastName?: string | null; email?: string | null; phone?: string | null };
   createdAt?: string;
-  updatedAt?: string;
   userId?: string | null;
-  reviewedBy?: { id: string; name: string } | null;
-  /** Si el API ya calcula duplicados contra `users`, se usan; si no, la web los busca. */
+  reviewerUserId?: string | null;
+  reviewNotes?: string | null;
+  reviewStartedAt?: string | null;
+  withdrawnAt?: string | null;
+  purgedAt?: string | null;
+  lastActivityAt?: string | null;
+  startIp?: string | null;
+  submitIp?: string | null;
+  /** Derivado de la fecha de nacimiento cifrada (la fecha nunca viaja). */
+  identityChecks?: { age: number | null; isAdult: boolean | null };
+  /** Duplicados contra `users` (si el API los calculara); si no, la web los busca. */
   duplicates?: { field: 'phone' | 'email'; userId: string; name: string; value?: string }[];
 }
 
@@ -115,25 +128,24 @@ export interface PageDto<T> {
   meta: PageMeta;
 }
 
+/** `POST /admin/onboarding/applications/:id/approve`. */
 export interface ApproveResult {
   /** Contraseña temporal: se muestra UNA sola vez. */
   temporaryPassword: string;
-  username?: string;
-  userId?: string;
-  smsSent?: boolean;
-  application?: AdminApplicationDetail;
+  user: { id: string; username: string; name: string };
+  application: AdminApplicationDetail;
 }
 
+/** `GET /admin/onboarding/audit?applicationId=`. */
 export interface AuditEntry {
   id: string;
-  applicationId?: string;
+  applicationId?: string | null;
   action: string;
+  actorType: 'applicant' | 'admin' | 'system' | string;
   actorUserId?: string | null;
-  actorName?: string | null;
-  field?: string | null;
-  reason?: string | null;
-  details?: Record<string, any> | string | null;
+  detail?: Record<string, any> | null;
   ip?: string | null;
+  userAgent?: string | null;
   createdAt: string;
 }
 
@@ -145,6 +157,7 @@ export interface LegalDocument {
   title: string;
   html?: string;
   effectiveDate: string;
+  issuedDate?: string | null;
   sha256?: string;
   isActive?: boolean;
   requiresReacceptance?: boolean;
@@ -156,18 +169,20 @@ export interface NewLegalDocument {
   code: string;
   version: string;
   language: Lang;
-  title: string;
+  title?: string;
   html: string;
   effectiveDate: string;
+  issuedDate?: string;
   requiresReacceptance: boolean;
 }
 
+/** Fila de `GET /admin/legal/signatures` (el W-9 es una firma con code `W9`). */
 export interface LegalSignature {
   id: string;
-  legalDocumentId: string;
   code: string;
   version: string;
   language: Lang;
+  title?: string | null;
   documentSha256?: string;
   applicationId?: string | null;
   userId?: string | null;
@@ -175,9 +190,13 @@ export interface LegalSignature {
   method: 'drawn' | 'typed';
   signedAt: string;
   ip?: string | null;
+  userAgent?: string | null;
   pdfSha256?: string | null;
-  user?: { id: string; name: string } | null;
+  /** URL firmada de 5 min (el admin descarga con su JWT por /download). */
+  pdfUrl?: string | null;
 }
+
+export const W9_CODE = 'W9';
 
 export type TrainingKey = 'app_usage' | 'cleaning_tips';
 
@@ -189,6 +208,8 @@ export interface TrainingVideo {
   videoUrl_en: string;
   required: boolean;
   order: number;
+  /** Duración en segundos (opcional; mejora el anti-salto). */
+  durationSec?: number | null;
 }
 
 export type OnboardingUserStatus = 'training_pending' | 'active' | null;

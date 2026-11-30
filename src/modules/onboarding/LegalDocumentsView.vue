@@ -9,8 +9,7 @@ import BaseLayout from '../../layouts/BaseLayout.vue';
 import { LegalAdminServices } from './legal-admin.services';
 import { saveBlob } from './onboarding-admin.services';
 import { sanitizeHtml } from './sanitize-html';
-import { formatDate, formatDateTime, LANG_LABELS } from './onboarding.constants';
-import { ONBOARDING_MOCK } from './onboarding.flags';
+import { formatDate, formatDateTime, LANG_LABELS, signatureFileName, signatureLabel } from './onboarding.constants';
 import type { Lang, LegalDocument, LegalSignature } from './onboarding.types';
 import { useOnboardingRole } from './useOnboardingRole';
 import { getApiErrorMessage } from '../../utils/api-error-message';
@@ -189,14 +188,14 @@ const loadSignatures = async () => {
 const visibleSignatures = computed(() => {
     const q = filterText.value.trim().toLowerCase();
     if (!q) return signatures.value;
-    return signatures.value.filter((s) => `${s.fullName} ${s.user?.name ?? ''} ${s.code} ${s.version}`.toLowerCase().includes(q));
+    return signatures.value.filter((s) => `${s.fullName} ${s.code} ${s.version} ${s.title ?? ''}`.toLowerCase().includes(q));
 });
 
 const downloadSignature = async (sig: LegalSignature) => {
     downloadingSig.value = sig.id;
     try {
         const blob = await LegalAdminServices.getSignaturePdf(sig.id);
-        saveBlob(blob, `${sig.code}_v${sig.version}_${sig.language}_${sig.fullName.replace(/\s+/g, '_')}.pdf`);
+        saveBlob(blob, signatureFileName(sig));
     } catch (e) {
         toast.add({ severity: 'error', summary: 'No se pudo descargar', detail: getApiErrorMessage(e), life: 5000 });
     } finally {
@@ -221,7 +220,6 @@ const breadcrumbRoutes = [{ label: 'Documentos legales', to: { name: 'legal-docu
         <template #header-button>
             <div class="flex flex-wrap items-center justify-between gap-3 w-full">
                 <div class="flex flex-col gap-2">
-                    <Message v-if="ONBOARDING_MOCK" severity="warn" size="small">Modo simulado: datos de prueba.</Message>
                     <Message v-if="isReadOnly" severity="info" size="small">Solo lectura: crear o activar versiones lo hace un super admin.</Message>
                     <span class="text-sm text-gray-500">Cada idioma es una versión aparte. Solo una versión activa por código e idioma; es la que firman los aspirantes.</span>
                 </div>
@@ -304,7 +302,7 @@ const breadcrumbRoutes = [{ label: 'Documentos legales', to: { name: 'legal-docu
                                 </template>
                             </Column>
                             <Column header="Documento" style="min-width: 10rem">
-                                <template #body="{ data }">{{ data.code }} v{{ data.version }} · {{ data.language.toUpperCase() }}</template>
+                                <template #body="{ data }">{{ signatureLabel(data) }}</template>
                             </Column>
                             <Column header="Firma" style="width: 7rem">
                                 <template #body="{ data }">{{ data.method === 'typed' ? 'Escrita' : 'Dibujada' }}</template>
@@ -314,7 +312,7 @@ const breadcrumbRoutes = [{ label: 'Documentos legales', to: { name: 'legal-docu
                             </Column>
                             <Column header="" style="width: 8rem">
                                 <template #body="{ data }">
-                                    <Button label="PDF" icon="pi pi-download" size="small" text :loading="downloadingSig === data.id" @click="downloadSignature(data)" />
+                                    <Button label="PDF" icon="pi pi-download" size="small" text :disabled="!data.pdfUrl" :loading="downloadingSig === data.id" @click="downloadSignature(data)" />
                                 </template>
                             </Column>
                         </DataTable>

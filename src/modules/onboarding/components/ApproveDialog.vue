@@ -60,7 +60,7 @@ const approve = async () => {
 
 const copy = async () => {
     if (!result.value) return;
-    const text = `Usuario: ${result.value.username ?? username.value}\nContraseña temporal: ${result.value.temporaryPassword}`;
+    const text = `Usuario: ${result.value.user?.username ?? username.value}\nContraseña temporal: ${result.value.temporaryPassword}`;
     try {
         await navigator.clipboard.writeText(text);
         copied.value = true;
@@ -94,7 +94,7 @@ const copy = async () => {
             <div class="credentials">
                 <div>
                     <div class="text-xs uppercase tracking-wide text-gray-500">Usuario</div>
-                    <div class="font-semibold break-all">{{ result.username ?? username }}</div>
+                    <div class="font-semibold break-all">{{ result.user?.username ?? username }}</div>
                 </div>
                 <div>
                     <div class="text-xs uppercase tracking-wide text-gray-500">Contraseña temporal</div>
@@ -103,10 +103,9 @@ const copy = async () => {
                 <Button :label="copied ? 'Copiado' : 'Copiar usuario y contraseña'" :icon="copied ? 'pi pi-check' : 'pi pi-copy'"
                     :severity="copied ? 'success' : 'secondary'" outlined @click="copy" />
             </div>
-            <p class="m-0 text-sm flex items-center gap-2" :class="result.smsSent === false ? 'text-red-700' : 'text-green-700'">
-                <i :class="result.smsSent === false ? 'pi pi-times-circle' : 'pi pi-send'" />
-                <span v-if="result.smsSent === false">No se pudo enviar el SMS: entrega los datos por otro medio.</span>
-                <span v-else>SMS enviado a {{ phone }} con el usuario, la contraseña temporal y el link de descarga.</span>
+            <p class="m-0 text-sm flex items-start gap-2 text-gray-700">
+                <i class="pi pi-send mt-0.5" />
+                <span>Se envía un SMS a {{ phone }} con el usuario, la contraseña temporal y el link de la app. Si no le llega, entrégale estos datos por otro medio.</span>
             </p>
             <Message severity="warn" :closable="false">
                 Esta contraseña se muestra <b>solo esta vez</b>. Si la pierdes, pide un cambio de clave desde Usuarios.

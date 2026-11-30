@@ -15,11 +15,11 @@ import { OnboardingAdminServices, saveBlob } from './onboarding-admin.services';
 import { LegalAdminServices } from './legal-admin.services';
 import { computeChecks, computeDuplicateCheck, type CheckResult } from './onboarding-checks';
 import {
-    FILE_KIND_LABELS, FILE_KIND_ORDER, LANG_LABELS, REVIEW_SLA_HOURS, REVIEWABLE_STEPS, STEP_LABELS,
-    applicantName, formatAge, formatBytes, formatDateTime, isOverSla, progressOf,
+    FILE_KIND_LABELS, FILE_KIND_ORDER, LANG_LABELS, REVIEW_SLA_HOURS, REVIEWABLE_STEPS, SLA_STATUSES, STEP_LABELS,
+    applicantContact, applicantName, formatAge, formatBytes, formatDateTime, isOverSla, progressOf, signatureFileName,
 } from './onboarding.constants';
-import { ONBOARDING_MOCK } from './onboarding.flags';
-import type { AdminApplicationDetail, ApplicationFile, AuditEntry, RevealField, StepKey } from './onboarding.types';
+import { W9_CODE, type AdminApplicationDetail, type ApplicationFile, type AuditEntry, type LegalSignature, type RevealField, type StepKey } from './onboarding.types';
+import { apiServicesQps } from '../../api/api';
 import { useOnboardingRole } from './useOnboardingRole';
 import { useOnboardingBadgeStore } from '../../store/onboarding-badge.store';
 import { getApiErrorMessage } from '../../utils/api-error-message';
@@ -37,10 +37,7 @@ const loadError = ref('');
 const actionBusy = ref(false);
 
 const name = computed(() => (app.value ? applicantName(app.value) : ''));
-const contact = computed(() => {
-    const account = app.value?.steps.account?.data ?? {};
-    return { email: app.value?.email ?? account.email ?? '', phone: app.value?.phone ?? account.phone ?? '' };
-});
+const contact = computed(() => (app.value ? applicantContact(app.value) : { email: '', phone: '' }));
 
 /* ---------- carga ---------- */
 const load = async () => {
@@ -50,6 +47,7 @@ const load = async () => {
         app.value = await OnboardingAdminServices.getApplication(id.value);
         runChecks();
         loadAvatar();
+        loadSignatures();
         if (activeTab.value === 'audit') loadAudit();
     } catch (e) {
         loadError.value = getApiErrorMessage(e, 'No se pudo cargar la solicitud.');
@@ -115,14 +113,17 @@ const galleryFiles = computed<ApplicationFile[]>(() =>
 );
 const viewerOpen = ref(false);
 const viewerIndex = ref(0);
+/** Solo los archivos que este rol puede ver (rol 9 no ve SSN/banco). */
+const viewableFiles = computed(() => galleryFiles.value.filter((f) => !f.restricted));
 const openFile = (file: ApplicationFile) => {
-    viewerIndex.value = galleryFiles.value.findIndex((f) => f.fileId === file.fileId);
+    if (file.restricted) return;
+    viewerIndex.value = viewableFiles.value.findIndex((f) => f.fileId === file.fileId);
     viewerOpen.value = true;
 };
 const missingKinds = computed(() => {
     const has = new Set(galleryFiles.value.map((f) => f.kind));
     const idType = app.value?.steps.identity?.data?.idType;
-    const permit = app.value?.steps.work_permit?.data?.required;
+    const permit = app.value?.steps.work_permit?.data?.needsWorkPermit === true;
     return FILE_KIND_ORDER.filter((k) => {
         if (has.has(k)) return false;
         if (k === 'id_back') return idType !== 'passport';
@@ -132,27 +133,29 @@ const missingKinds = computed(() => {
 });
 
 /* ---------- documentos firmados ---------- */
-const downloading = ref<string | null>(null);
-const downloadConsent = async () => {
-    const sigId = app.value?.consent.signatureId;
-    if (!sigId) return;
-    downloading.value = 'consent';
+const signatures = ref<LegalSignature[]>([]);
+const signaturesLoading = ref(false);
+const loadSignatures = async () => {
+    signaturesLoading.value = true;
     try {
-        const blob = await LegalAdminServices.getSignaturePdf(sigId);
-        saveBlob(blob, `QPS-LEGAL-001_v${app.value?.consent.version ?? ''}_${name.value.replace(/\s+/g, '_')}.pdf`);
-    } catch (e) {
-        toast.add({ severity: 'error', summary: 'No se pudo descargar', detail: getApiErrorMessage(e), life: 5000 });
+        signatures.value = await LegalAdminServices.listSignatures({ applicationId: id.value });
+    } catch {
+        signatures.value = [];
     } finally {
-        downloading.value = null;
+        signaturesLoading.value = false;
     }
 };
-const downloadW9 = async () => {
-    const docId = app.value?.w9.documentId;
-    if (!docId) return;
-    downloading.value = 'w9';
+/** Firma vigente de cada documento (la más reciente) y las anteriores como histórico. */
+const consentSignature = computed(() => signatures.value.find((s) => s.code !== W9_CODE && String(s.id) === String(app.value?.consent.signatureId)) ?? signatures.value.find((s) => s.code !== W9_CODE));
+const w9Signature = computed(() => signatures.value.find((s) => s.code === W9_CODE && String(s.id) === String(app.value?.w9.documentId)) ?? signatures.value.find((s) => s.code === W9_CODE));
+const olderSignatures = computed(() => signatures.value.filter((s) => s.id !== consentSignature.value?.id && s.id !== w9Signature.value?.id));
+const downloading = ref<string | null>(null);
+const downloadSignature = async (sig?: LegalSignature) => {
+    if (!sig) return;
+    downloading.value = sig.id;
     try {
-        const blob = await OnboardingAdminServices.getFile(docId);
-        saveBlob(blob, `W-9_${name.value.replace(/\s+/g, '_')}.pdf`);
+        const blob = await LegalAdminServices.getSignaturePdf(sig.id);
+        saveBlob(blob, signatureFileName(sig));
     } catch (e) {
         toast.add({ severity: 'error', summary: 'No se pudo descargar', detail: getApiErrorMessage(e), life: 5000 });
     } finally {
@@ -184,41 +187,52 @@ const CHECK_ICON: Record<string, string> = { ok: 'pi pi-check-circle', warn: 'pi
 const DATA_STEPS: StepKey[] = ['account', 'identity', 'ssn', 'work_permit', 'banking', 'w9'];
 
 const FIELD_LABELS: Record<string, string> = {
-    firstName: 'Nombre(s)', lastName: 'Apellido(s)', email: 'Email', phone: 'Teléfono', phoneVerified: 'Teléfono verificado',
-    idType: 'Tipo de ID', issuingState: 'Estado emisor', issuingCountry: 'País emisor', expirationDate: 'Vencimiento',
-    dateOfBirth: 'Fecha de nacimiento', address: 'Dirección',
-    taxIdType: 'Tipo', required: '¿Requiere permiso?', type: 'Tipo de permiso', numberLast4: 'Número',
+    firstName: 'Nombre(s)', lastName: 'Apellido(s)', email: 'Email', phone: 'Teléfono (verificado por SMS)',
+    idType: 'Tipo de ID', issuingState: 'Estado emisor', issuingCountry: 'País emisor', idExpiration: 'Vencimiento',
+    dateOfBirthSet: 'Fecha de nacimiento', address: 'Dirección',
+    taxIdType: 'Tipo', taxIdConfirmed: 'Confirmado dos veces',
+    needsWorkPermit: '¿Requiere permiso?', permitType: 'Tipo de permiso', permitTypeOther: 'Tipo (otro)',
+    permitNumberLast4: 'Número de permiso', permitExpiration: 'Vencimiento del permiso',
     bankName: 'Banco', accountHolderName: 'Titular (como aparece en la cuenta)', accountType: 'Tipo de cuenta',
+    accountNumberConfirmed: 'Cuenta confirmada dos veces',
     name: 'Línea 1 · Nombre', businessName: 'Línea 2 · Negocio', taxClassification: 'Clasificación fiscal',
-    exemptPayeeCode: 'Código de exención', fatcaCode: 'Código FATCA', cityStateZip: 'Ciudad, estado, ZIP',
-    tinType: 'Tipo de TIN', tinLast4: 'TIN', signedAt: 'Firmado',
+    llcClassification: 'Clasificación LLC', otherClassification: 'Clasificación (otra)', foreignPartners: 'Línea 3b · Socios extranjeros',
+    exemptPayeeCode: 'Código de exención', fatcaCode: 'Código FATCA',
+    tinType: 'Tipo de TIN', tinLast4: 'TIN', tinPrefilled: 'TIN tomado del paso SSN',
 };
 
 const VALUE_LABELS: Record<string, string> = {
     driver_license: 'Licencia de conducir', state_id: 'State ID', passport: 'Pasaporte',
-    ssn: 'SSN', itin: 'ITIN', ein: 'EIN', checking: 'Checking', savings: 'Savings',
-    individual: 'Individual / sole proprietor', EAD: 'EAD',
+    checking: 'Checking', savings: 'Savings', ead: 'EAD (Employment Authorization Document)', other: 'Otro',
+    individual: 'Individual / sole proprietor', c_corporation: 'C corporation', s_corporation: 'S corporation',
+    partnership: 'Partnership', trust_estate: 'Trust / estate', llc: 'LLC',
 };
+const LLC_LABELS: Record<string, string> = { C: 'C corporation', S: 'S corporation', P: 'Partnership' };
 
 /** Campos que se pintan aparte (enmascarados con "Revelar") o que no aportan. */
-const HIDDEN_FIELDS = new Set(['idNumberLast4', 'ssnLast4', 'routingLast4', 'accountLast4', 'fileId', 'frontFileId', 'backFileId', 'cardFileId', 'proofFileId', 'fileIds', 'legalDocumentId']);
+const HIDDEN_FIELDS = new Set(['idNumberLast4', 'ssnLast4', 'routingLast4', 'accountLast4']);
 
 const formatValue = (key: string, value: any): string => {
+    if (key === 'dateOfBirthSet') {
+        const age = app.value?.identityChecks?.age;
+        if (!value) return '—';
+        return age !== null && age !== undefined ? `Registrada (cifrada) · ${age} años` : 'Registrada (cifrada)';
+    }
     if (value === null || value === undefined || value === '') return '—';
     if (typeof value === 'boolean') return value ? 'Sí' : 'No';
     if (key === 'address' && typeof value === 'object') {
-        return [value.street, value.apt && `Apt ${value.apt}`, value.city, value.state, value.zip].filter(Boolean).join(', ');
+        return [value.street, value.apt && `Apt ${value.apt}`, value.city, [value.state, value.zip].filter(Boolean).join(' ')].filter(Boolean).join(', ') || '—';
     }
-    if (key === 'signedAt') return formatDateTime(value);
-    if (key === 'tinType' || key === 'taxIdType') return VALUE_LABELS[value] ?? String(value).toUpperCase();
-    if (key === 'tinLast4' || key === 'numberLast4') return `••••${value}`;
+    if (key === 'tinType' || key === 'taxIdType') return String(value).toUpperCase();
+    if (key === 'llcClassification') return `${value} — ${LLC_LABELS[value] ?? ''}`;
+    if (key === 'tinLast4' || key === 'permitNumberLast4') return `••••${value}`;
     if (typeof value === 'object') return JSON.stringify(value);
     return VALUE_LABELS[value] ?? String(value);
 };
 
 const stepFields = (step: StepKey) =>
     Object.entries(app.value?.steps[step]?.data ?? {})
-        .filter(([key]) => !HIDDEN_FIELDS.has(key))
+        .filter(([key, value]) => !HIDDEN_FIELDS.has(key) && !(key === 'tinPrefilled' && !value))
         .map(([key, value]) => ({ key, label: FIELD_LABELS[key] ?? key, value: formatValue(key, value) }));
 
 interface Sensitive { field: RevealField; label: string; masked: string }
@@ -226,9 +240,9 @@ const sensitiveFields = (step: StepKey): Sensitive[] => {
     const d = app.value?.steps[step]?.data ?? {};
     const out: Sensitive[] = [];
     if (step === 'identity' && d.idNumberLast4) out.push({ field: 'idNumber', label: 'Número de ID', masked: `••••••${d.idNumberLast4}` });
-    if (step === 'ssn' && (d.ssnLast4 || d.tinLast4)) {
+    if (step === 'ssn' && d.ssnLast4) {
         const t = String(d.taxIdType ?? 'ssn').toUpperCase();
-        out.push({ field: 'ssn', label: t, masked: t === 'EIN' ? `••-•••${d.ssnLast4 ?? d.tinLast4}` : `•••-••-${d.ssnLast4 ?? d.tinLast4}` });
+        out.push({ field: 'ssn', label: t, masked: t === 'EIN' ? `••-•••${d.ssnLast4}` : `•••-••-${d.ssnLast4}` });
     }
     if (step === 'banking') {
         if (d.routingLast4) out.push({ field: 'routingNumber', label: 'Número de ruta (routing)', masked: `•••••${d.routingLast4}` });
@@ -240,7 +254,7 @@ const sensitiveFields = (step: StepKey): Sensitive[] => {
 const changeNote = (step: StepKey) => app.value?.changeRequests?.find((c) => c.step === step)?.note;
 const stepState = (step: StepKey) => {
     const s = app.value?.steps[step];
-    if (step === 'work_permit' && s?.data?.required === false) return 'na';
+    if (step === 'work_permit' && s?.data?.needsWorkPermit === false) return 'na';
     return s?.complete ? 'done' : 'pending';
 };
 const stepFiles = (step: StepKey) => {
@@ -260,6 +274,7 @@ const loadAudit = async () => {
     auditLoading.value = true;
     try {
         audit.value = await OnboardingAdminServices.getAudit(id.value);
+        void resolveActors(audit.value);
     } catch {
         audit.value = [];
     } finally {
@@ -269,16 +284,46 @@ const loadAudit = async () => {
 watch(activeTab, (tab) => tab === 'audit' && loadAudit());
 
 const AUDIT_LABELS: Record<string, string> = {
-    created: 'Solicitud creada', submitted: 'Enviada por el aspirante', resubmitted: 'Reenviada', start_review: 'Revisión iniciada',
-    approve: 'Aprobada', reject: 'Rechazada', request_changes: 'Correcciones pedidas', reveal: 'Dato sensible revelado',
-    file_view: 'Archivo visto/descargado', withdraw: 'Retirada', purge: 'Datos purgados', consent_signed: 'Consentimiento firmado', w9_signed: 'W-9 firmado',
+    application_created: 'Solicitud creada (teléfono verificado)', applicant_login: 'Ingreso del aspirante (código SMS)',
+    step_saved: 'Paso guardado', file_uploaded: 'Archivo subido', file_deleted: 'Archivo eliminado',
+    submitted: 'Enviada por el aspirante', resubmitted: 'Reenviada con correcciones', withdrawn: 'Retirada por el aspirante',
+    start_review: 'Revisión iniciada', reveal: 'Dato sensible revelado', file_viewed: 'Archivo visto/descargado',
+    approved: 'Aprobada', rejected: 'Rechazada', changes_requested: 'Correcciones pedidas', purged: 'Datos sensibles purgados (retención)',
+};
+const REVEAL_LABELS: Record<string, string> = { ssn: 'SSN / TIN', accountNumber: 'Número de cuenta', routingNumber: 'Routing', idNumber: 'Número de ID' };
+const STATUS_ES: Record<string, string> = { draft: 'borrador', rejected: 'rechazada', withdrawn: 'retirada' };
+
+/** Nombres de los admins que aparecen en el log (se consultan una vez). */
+const actorNames = ref<Record<string, string>>({});
+const resolveActors = async (entries: AuditEntry[]) => {
+    const ids = [...new Set(entries.filter((e) => e.actorType === 'admin' && e.actorUserId).map((e) => String(e.actorUserId)))].filter((uid) => !actorNames.value[uid]);
+    await Promise.all(ids.map(async (uid) => {
+        try {
+            const { data } = await apiServicesQps.get(`/users/${uid}`);
+            actorNames.value = { ...actorNames.value, [uid]: data?.name ?? `Usuario #${uid}` };
+        } catch {
+            actorNames.value = { ...actorNames.value, [uid]: `Usuario #${uid}` };
+        }
+    }));
+};
+const actorLabel = (e: AuditEntry) => {
+    if (e.actorType === 'applicant') return 'Aspirante';
+    if (e.actorType === 'system') return 'Sistema';
+    return e.actorUserId ? actorNames.value[String(e.actorUserId)] ?? `Usuario #${e.actorUserId}` : 'Admin';
 };
 const auditDetail = (e: AuditEntry) => {
-    const parts: string[] = [];
-    if (e.field) parts.push(`campo: ${e.field}`);
-    if (e.reason) parts.push(`motivo: ${e.reason}`);
-    if (e.details) parts.push(typeof e.details === 'string' ? e.details : Object.entries(e.details).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v ?? '—'}`).join(' · '));
-    return parts.join(' · ') || '—';
+    const d = e.detail ?? {};
+    switch (e.action) {
+        case 'reveal': return `${REVEAL_LABELS[d.field] ?? d.field ?? '—'} · motivo: ${d.reason ?? '—'}${d.found === false ? ' · (sin dato)' : ''}`;
+        case 'step_saved': return `${STEP_LABELS[d.step as StepKey] ?? d.step ?? ''}${d.complete ? ' · completo' : ' · incompleto'}`;
+        case 'file_uploaded': return `${FILE_KIND_LABELS[d.kind as keyof typeof FILE_KIND_LABELS] ?? d.kind ?? ''}${d.size ? ` · ${formatBytes(d.size)}` : ''}`;
+        case 'file_deleted': case 'file_viewed': return FILE_KIND_LABELS[d.kind as keyof typeof FILE_KIND_LABELS] ?? d.kind ?? '—';
+        case 'approved': return `Usuario ${d.username ?? ''}${d.userId ? ` (#${d.userId})` : ''}`;
+        case 'rejected': return `Motivo: ${d.reason ?? '—'}`;
+        case 'changes_requested': return (d.changeRequests ?? []).map((c: { step: StepKey; note: string }) => `${STEP_LABELS[c.step] ?? c.step}: ${c.note}`).join(' · ') || '—';
+        case 'purged': return `Estado previo: ${STATUS_ES[d.previousStatus] ?? d.previousStatus ?? '—'} · ${d.files ?? 0} archivo(s)`;
+        default: return Object.keys(d).length ? Object.entries(d).map(([k, v]) => `${k}: ${typeof v === 'object' ? JSON.stringify(v) : v}`).join(' · ') : '—';
+    }
 };
 
 const breadcrumb = computed(() => [
@@ -295,7 +340,6 @@ const breadcrumb = computed(() => [
                 <span v-else>{{ item.label }}</span>
             </template>
         </Breadcrumb>
-        <Message v-if="ONBOARDING_MOCK" severity="warn" size="small">Modo simulado: datos de prueba.</Message>
     </div>
 
     <div v-if="loading && !app" class="flex flex-col gap-3">
@@ -329,7 +373,7 @@ const breadcrumb = computed(() => [
                                 <span><i class="pi pi-phone text-xs" /> {{ contact.phone || '—' }}</span>
                                 <span><i class="pi pi-envelope text-xs" /> {{ contact.email || '—' }}</span>
                                 <span>Enviada: {{ formatDateTime(app.submittedAt) }}</span>
-                                <span v-if="app.submittedAt" :class="{ 'sla-late': isOverSla(app.status, app.submittedAt) }">
+                                <span v-if="app.submittedAt && SLA_STATUSES.includes(app.status)" :class="{ 'sla-late': isOverSla(app.status, app.submittedAt) }">
                                     Espera: {{ formatAge(app.submittedAt) }}
                                     <template v-if="isOverSla(app.status, app.submittedAt)">(pasó el SLA de {{ REVIEW_SLA_HOURS }} h)</template>
                                 </span>
@@ -383,11 +427,18 @@ const breadcrumb = computed(() => [
                             <section id="step-photo" class="panel">
                                 <h2 class="panel__title"><i class="pi pi-images" /> Documentos subidos</h2>
                                 <div class="gallery">
-                                    <button v-for="file in galleryFiles" :key="file.fileId" type="button" class="doc" @click="openFile(file)">
-                                        <i :class="file.mime === 'application/pdf' ? 'pi pi-file-pdf doc__icon doc__icon--pdf' : 'pi pi-image doc__icon'" />
-                                        <span class="doc__label">{{ FILE_KIND_LABELS[file.kind] }}</span>
-                                        <span class="doc__meta">{{ file.mime === 'application/pdf' ? 'PDF · solo descarga' : 'Imagen' }} · {{ formatBytes(file.size) }}</span>
-                                    </button>
+                                    <template v-for="file in galleryFiles" :key="file.fileId">
+                                        <div v-if="file.restricted" class="doc doc--missing" :title="'Solo el Super Admin puede ver este archivo'">
+                                            <i class="pi pi-lock doc__icon" />
+                                            <span class="doc__label">{{ FILE_KIND_LABELS[file.kind] }}</span>
+                                            <span class="doc__meta">Restringido</span>
+                                        </div>
+                                        <button v-else type="button" class="doc" @click="openFile(file)">
+                                            <i :class="file.mime === 'application/pdf' ? 'pi pi-file-pdf doc__icon doc__icon--pdf' : 'pi pi-image doc__icon'" />
+                                            <span class="doc__label">{{ FILE_KIND_LABELS[file.kind] }}</span>
+                                            <span class="doc__meta">{{ file.mime === 'application/pdf' ? 'PDF · solo descarga' : 'Imagen' }} · {{ formatBytes(file.size) }}</span>
+                                        </button>
+                                    </template>
                                     <div v-for="kind in missingKinds" :key="kind" class="doc doc--missing">
                                         <i class="pi pi-ban doc__icon" />
                                         <span class="doc__label">{{ FILE_KIND_LABELS[kind] }}</span>
@@ -421,7 +472,7 @@ const breadcrumb = computed(() => [
                                 </dl>
                                 <p v-else class="text-sm text-gray-500 m-0">Sin datos todavía.</p>
                                 <div v-if="stepFiles(step).length" class="flex flex-wrap gap-2 mt-3">
-                                    <Button v-for="file in stepFiles(step)" :key="file.fileId" :label="FILE_KIND_LABELS[file.kind]"
+                                    <Button v-for="file in stepFiles(step)" :key="file.fileId" :label="FILE_KIND_LABELS[file.kind]" :disabled="file.restricted"
                                         :icon="file.mime === 'application/pdf' ? 'pi pi-file-pdf' : 'pi pi-image'" size="small" severity="secondary" outlined
                                         @click="openFile(file)" />
                                 </div>
@@ -471,24 +522,39 @@ const breadcrumb = computed(() => [
                                     <div>
                                         <div class="font-medium text-sm">Consentimiento QPS-LEGAL-001</div>
                                         <div class="text-xs text-gray-500">
-                                            <template v-if="app.consent.signed">v{{ app.consent.version }} · {{ formatDateTime(app.consent.signedAt) }} · {{ app.steps.consent?.data?.method === 'typed' ? 'escrita' : 'dibujada' }}</template>
+                                            <template v-if="consentSignature">
+                                                v{{ consentSignature.version }} · {{ consentSignature.language.toUpperCase() }} · {{ formatDateTime(consentSignature.signedAt) }} ·
+                                                firma {{ consentSignature.method === 'typed' ? 'escrita' : 'dibujada' }}
+                                            </template>
+                                            <template v-else-if="app.consent.signed">v{{ app.consent.version }} · {{ formatDateTime(app.consent.signedAt) }}</template>
                                             <template v-else>Sin firmar</template>
                                         </div>
                                     </div>
-                                    <Button icon="pi pi-download" text rounded :disabled="!app.consent.signatureId" :loading="downloading === 'consent'"
-                                        aria-label="Descargar consentimiento" v-tooltip.left="'Descargar PDF'" @click="downloadConsent" />
+                                    <Button icon="pi pi-download" text rounded :disabled="!consentSignature?.pdfUrl" :loading="!!consentSignature && downloading === consentSignature.id"
+                                        aria-label="Descargar consentimiento" v-tooltip.left="'Descargar PDF'" @click="downloadSignature(consentSignature)" />
                                 </div>
                                 <div class="signed">
                                     <div>
                                         <div class="font-medium text-sm">Formulario W-9</div>
                                         <div class="text-xs text-gray-500">
-                                            <template v-if="app.w9.signed">Firmado {{ formatDateTime(app.w9.signedAt ?? app.steps.w9?.data?.signedAt) }}</template>
+                                            <template v-if="w9Signature">
+                                                {{ w9Signature.version }} · {{ formatDateTime(w9Signature.signedAt) }} · firma {{ w9Signature.method === 'typed' ? 'escrita' : 'dibujada' }}
+                                            </template>
                                             <template v-else>Sin firmar</template>
                                         </div>
                                     </div>
-                                    <Button icon="pi pi-download" text rounded :disabled="!app.w9.documentId" :loading="downloading === 'w9'"
-                                        aria-label="Descargar W-9" v-tooltip.left="'Descargar PDF'" @click="downloadW9" />
+                                    <Button icon="pi pi-download" text rounded :disabled="!w9Signature?.pdfUrl" :loading="!!w9Signature && downloading === w9Signature.id"
+                                        aria-label="Descargar W-9" v-tooltip.left="'Descargar PDF'" @click="downloadSignature(w9Signature)" />
                                 </div>
+                                <details v-if="olderSignatures.length" class="mt-2">
+                                    <summary class="text-xs text-gray-600 cursor-pointer">Firmas anteriores ({{ olderSignatures.length }})</summary>
+                                    <div v-for="sig in olderSignatures" :key="sig.id" class="signed">
+                                        <div class="text-xs text-gray-600">{{ sig.code === W9_CODE ? 'W-9' : `${sig.code} v${sig.version}` }} · {{ formatDateTime(sig.signedAt) }}</div>
+                                        <Button icon="pi pi-download" text rounded size="small" :disabled="!sig.pdfUrl" :loading="downloading === sig.id"
+                                            :aria-label="`Descargar firma ${sig.id}`" @click="downloadSignature(sig)" />
+                                    </div>
+                                </details>
+                                <p v-if="signaturesLoading && !signatures.length" class="text-xs text-gray-500 m-0">Cargando…</p>
                             </section>
                         </aside>
                     </div>
@@ -501,7 +567,7 @@ const breadcrumb = computed(() => [
                             <template #body="{ data }">{{ formatDateTime(data.createdAt) }}</template>
                         </Column>
                         <Column header="Quién" style="min-width: 10rem">
-                            <template #body="{ data }">{{ data.actorName ?? data.actorUserId ?? '—' }}</template>
+                            <template #body="{ data }">{{ actorLabel(data) }}</template>
                         </Column>
                         <Column header="Acción" style="min-width: 12rem">
                             <template #body="{ data }">
@@ -519,7 +585,7 @@ const breadcrumb = computed(() => [
             </TabPanels>
         </Tabs>
 
-        <SecureFileViewer v-model:visible="viewerOpen" v-model:index="viewerIndex" :files="galleryFiles" :applicant-name="name" />
+        <SecureFileViewer v-model:visible="viewerOpen" v-model:index="viewerIndex" :files="viewableFiles" :applicant-name="name" />
         <ApproveDialog v-model:visible="approveOpen" :application-id="app.id" :default-username="contact.email"
             :applicant-name="name" :phone="contact.phone" @approved="afterAction(false)" @pending="afterAction(true)" />
         <RejectDialog v-model:visible="rejectOpen" :application-id="app.id" :applicant-name="name"
