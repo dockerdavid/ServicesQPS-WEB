@@ -531,7 +531,7 @@ const breadcrumb = computed(() => [
                                         </div>
                                     </div>
                                     <Button icon="pi pi-download" text rounded :disabled="!consentSignature?.pdfUrl" :loading="!!consentSignature && downloading === consentSignature.id"
-                                        aria-label="Descargar consentimiento" v-tooltip.left="'Descargar PDF'" @click="downloadSignature(consentSignature)" />
+                                        aria-label="Descargar consentimiento" title="Descargar PDF" @click="downloadSignature(consentSignature)" />
                                 </div>
                                 <div class="signed">
                                     <div>
@@ -544,7 +544,7 @@ const breadcrumb = computed(() => [
                                         </div>
                                     </div>
                                     <Button icon="pi pi-download" text rounded :disabled="!w9Signature?.pdfUrl" :loading="!!w9Signature && downloading === w9Signature.id"
-                                        aria-label="Descargar W-9" v-tooltip.left="'Descargar PDF'" @click="downloadSignature(w9Signature)" />
+                                        aria-label="Descargar W-9" title="Descargar PDF" @click="downloadSignature(w9Signature)" />
                                 </div>
                                 <details v-if="olderSignatures.length" class="mt-2">
                                     <summary class="text-xs text-gray-600 cursor-pointer">Firmas anteriores ({{ olderSignatures.length }})</summary>
