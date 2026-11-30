@@ -23,6 +23,8 @@ const ensureLocationPermission = async () => {
 };
 
 onMounted(() => {
+  // El registro público (/join) no necesita ubicación: no pedir permiso a aspirantes.
+  if (window.location.hash.startsWith('#/join')) return;
   ensureLocationPermission();
 });
 </script>

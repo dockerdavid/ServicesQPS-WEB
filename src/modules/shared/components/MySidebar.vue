@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import ItemNav from './ItemNav.vue';
-import { computed, onMounted, ref, watchEffect } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue';
 import { useSidebarStore } from '../../../store/sidebar.store';
 import { useUserStore } from '../../../store/user.store';
 import type { RouteLink } from '../../../interfaces/routeLink';
-import { resolveRoleKey } from '../../../router/role-routes';
+import { isAdminLikeRole, resolveRoleKey } from '../../../router/role-routes';
+import { useOnboardingBadgeStore } from '../../../store/onboarding-badge.store';
 
 const adminRoutes: RouteLink[] = [
   { route: 'dashboard', icon: 'ph:house-line', label: 'dashboard' },
@@ -23,6 +24,10 @@ const adminRoutes: RouteLink[] = [
   { route: 'statuses-default', icon: 'ph:faders-duotone', label: 'statuses' },
   { route: 'types-default', icon: 'ph:shapes-duotone', label: 'types' },
   { route: 'users-default', icon: 'ph:users-three-duotone', label: 'users' },
+  // Auto-registro de cleaners
+  { route: 'registros-default', icon: 'ph:identification-card-duotone', label: 'registros' },
+  { route: 'legal-documents', icon: 'ph:scroll-duotone', label: 'documentos legales' },
+  { route: 'training-settings', icon: 'ph:video-duotone', label: 'capacitación' },
 ]
 
 const superAdminRoutes: RouteLink[] = [
@@ -70,7 +75,18 @@ const userStore = useUserStore();
 const windowWidth = ref(window.innerWidth);
 
 
-const routes = computed(() => {
+/** Badge de "Registros": solicitudes enviadas que nadie ha tomado. */
+const onboardingBadge = useOnboardingBadgeStore();
+const isAdminLike = computed(() => isAdminLikeRole(userStore?.userData?.roleId, userStore?.userData?.role?.name));
+watch(isAdminLike, (admin) => (admin ? onboardingBadge.start() : onboardingBadge.stop()), { immediate: true });
+onBeforeUnmount(() => onboardingBadge.stop());
+
+const withBadges = (list: RouteLink[]): RouteLink[] =>
+  list.map((item) => (item.route === 'registros-default' ? { ...item, badge: onboardingBadge.submitted } : item));
+
+const routes = computed(() => withBadges(baseRoutes.value));
+
+const baseRoutes = computed(() => {
   const roleKey = resolveRoleKey(userStore?.userData?.role?.name, userStore?.userData?.roleId);
 
   switch (roleKey) {
@@ -126,7 +142,7 @@ window.addEventListener('resize', () => {
     
     <ul v-if="userStore?.userData">
       <li v-for="route in routes" :key="route.route">
-        <ItemNav :icon="route.icon" :label="route.label" :route="route.route" />
+        <ItemNav :icon="route.icon" :label="route.label" :route="route.route" :badge="route.badge" />
       </li>
     </ul>
 

@@ -47,6 +47,12 @@ const router = createRouter({
       component: () => import('../modules/approvals/ApprovalLinkView.vue'),
     },
     {
+      // Auto-registro público de cleaners (sin sesión, como /approve/:token).
+      path: '/join/:lang(en|es)?',
+      name: 'join',
+      component: () => import('../modules/join/JoinView.vue'),
+    },
+    {
       path: '/',
       component: DefaultLayout,
       redirect: inicioSegunRol,
@@ -265,6 +271,34 @@ const router = createRouter({
           name: 'approvals-mine',
           component: () => import('../modules/approvals/ApprovalsView.vue'),
           props: { mode: 'mine' },
+        },
+        {
+          // Auto-registro de cleaners: solicitudes, detalle y revisión.
+          path: 'registros',
+          name: 'registros',
+          component: () => import('../modules/onboarding/RegistrosView.vue'),
+          children: [
+            {
+              path: '',
+              name: 'registros-default',
+              component: () => import('../modules/onboarding/ApplicationsListView.vue'),
+            },
+            {
+              path: ':id',
+              name: 'registros-edit',
+              component: () => import('../modules/onboarding/ApplicationDetailView.vue'),
+            },
+          ],
+        },
+        {
+          path: 'legal-documents',
+          name: 'legal-documents',
+          component: () => import('../modules/onboarding/LegalDocumentsView.vue'),
+        },
+        {
+          path: 'training-settings',
+          name: 'training-settings',
+          component: () => import('../modules/onboarding/TrainingSettingsView.vue'),
         },
         {
           path: 'kds-admin',

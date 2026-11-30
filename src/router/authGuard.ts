@@ -19,6 +19,12 @@ const authGuard = (
     return;
   }
 
+  // Auto-registro público de cleaners: sin sesión y para cualquiera.
+  if (to.path === '/join' || to.path.startsWith('/join/')) {
+    next();
+    return;
+  }
+
   const publicPaths = ['/auth', '/support'];
 
   if (!isAuthenticated) {

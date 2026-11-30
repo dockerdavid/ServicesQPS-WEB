@@ -187,7 +187,7 @@ const getCleanerReportZip = async () => {
 
 <template>
 
-    <GenericDataView :header-search="true" :dontShowBreadCrumb="true" :lock-create-new="true" :lockEdit="true"
+    <GenericDataView :dontShowBreadCrumb="true" :lock-create-new="true" :lockEdit="true"
         view-title="Dashboard" create-new-route="/services/create" :headers="[
             { field: 'date', name: 'Date' },
             { field: 'community.communityName', name: 'Community' },

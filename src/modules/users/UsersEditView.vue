@@ -4,6 +4,7 @@ import { useToast } from 'primevue';
 import { onMounted, ref } from 'vue';
 import GenericEditForm from '../shared/views/GenericEditForm.vue';
 import CleanerWorkZoneEditor from './components/CleanerWorkZoneEditor.vue';
+import UserSignedDocuments from './components/UserSignedDocuments.vue';
 import { UsersServices } from './users.services';
 import type { NewUser, UserRoles, User, Role } from '../../interfaces/users/users.interface';
 import type { InputConfig } from '../../interfaces/input-config.interface';
@@ -14,12 +15,18 @@ const userId = route.params.id as string;
 
 /** La zona de trabajo solo aplica a cleaners (rol 4). */
 const isCleaner = ref(false);
+/** Estado del auto-registro (capacitación pendiente / activa). */
+const onboardingStatus = ref<User['onboardingStatus']>(null);
+const userLoaded = ref(false);
 onMounted(async () => {
     try {
         const user = await UsersServices.getUserById(userId);
         isCleaner.value = String(user.role?.id ?? user.roleId) === '4';
+        onboardingStatus.value = user.onboardingStatus ?? null;
     } catch {
         isCleaner.value = false;
+    } finally {
+        userLoaded.value = true;
     }
 });
 
@@ -72,5 +79,8 @@ const updateEntity = async (id: string, data: NewUser) => {
         }" :key-value-map="keyValueMap" />
     <div v-if="isCleaner" class="px-4 pb-8">
         <CleanerWorkZoneEditor :user-id="userId" />
+    </div>
+    <div v-if="userLoaded" class="px-4 pb-8">
+        <UserSignedDocuments :user-id="userId" :onboarding-status="onboardingStatus" />
     </div>
 </template>

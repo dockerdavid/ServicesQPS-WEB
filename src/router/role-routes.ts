@@ -44,6 +44,12 @@ const superAdminRoutes = [
   'kds-admin',
   'kds-admin-default',
   'approvals',
+  // Auto-registro de cleaners (el Admin Papel las ve en solo lectura)
+  'registros',
+  'registros-default',
+  'registros-edit',
+  'legal-documents',
+  'training-settings',
   'notFound'
 ];
 
