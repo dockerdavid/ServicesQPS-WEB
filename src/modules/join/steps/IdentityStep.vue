@@ -5,6 +5,7 @@ import QField from '../components/QField.vue';
 import QIcon from '../components/QIcon.vue';
 import StepShell from '../components/StepShell.vue';
 import { t, tl } from '../onboarding.i18n';
+import { useApplicantStore } from '../onboarding.store';
 import { useStepForm } from '../useStepForm';
 import { COUNTRIES, US_STATES } from '../utils/us-states';
 import { ageFrom, isFutureDate, isValidDate, isValidZip } from '../utils/validators';
@@ -12,25 +13,27 @@ import { ageFrom, isFutureDate, isValidDate, isValidZip } from '../utils/validat
 defineProps<{ eyebrow: string }>();
 const emit = defineEmits<{ back: []; next: [] }>();
 
+const store = useApplicantStore();
 const validate = (d: Record<string, any>) => {
   const e: Record<string, string> = {};
   if (!d.idType) e.idType = 'required';
   if (!String(d.idNumber ?? '').trim() && !d.idNumberLast4) e.idNumber = 'required';
   if (d.idType === 'passport') { if (!d.issuingCountry) e.issuingCountry = 'required'; }
   else if (!d.issuingState) e.issuingState = 'required';
-  if (!d.idExpiry) e.idExpiry = 'required';
-  else if (!isValidDate(d.idExpiry)) e.idExpiry = 'date';
-  else if (!isFutureDate(d.idExpiry)) e.idExpiry = 'expired';
-  if (!d.dateOfBirth) e.dateOfBirth = 'required';
-  else if (!isValidDate(d.dateOfBirth)) e.dateOfBirth = 'date';
+  if (!d.idExpiration) e.idExpiration = 'required';
+  else if (!isValidDate(d.idExpiration)) e.idExpiration = 'date';
+  else if (!isFutureDate(d.idExpiration)) e.idExpiration = 'expired';
+  if (!d.dateOfBirth) {
+    if (!d.dateOfBirthSet) e.dateOfBirth = 'required';
+  } else if (!isValidDate(d.dateOfBirth)) e.dateOfBirth = 'date';
   else if ((ageFrom(d.dateOfBirth) ?? 0) < 18) e.dateOfBirth = 'under18';
   if (!String(d.street ?? '').trim()) e.street = 'required';
   if (!String(d.city ?? '').trim()) e.city = 'required';
   if (!d.state) e.state = 'required';
   if (!String(d.zip ?? '').trim()) e.zip = 'required';
   else if (!isValidZip(d.zip)) e.zip = 'zip';
-  if (!d.frontFileId) e.frontFileId = 'file';
-  if (d.idType !== 'passport' && !d.backFileId) e.backFileId = 'file';
+  if (!store.fileOf('id_front')) e.id_front = 'file';
+  if (d.idType !== 'passport' && !store.fileOf('id_back')) e.id_back = 'file';
   return e;
 };
 const { d, err, blur, focus, submit, busy, formError } = useStepForm('identity', validate);
@@ -88,10 +91,10 @@ const onZip = (e: Event) => {
           </QField>
         </div>
         <div class="qj-row qj-row--2">
-          <QField id="identity-idExpiry" :label="t('identity.expiry')" :error="err('idExpiry')" v-slot="{ describedBy }">
-            <input id="identity-idExpiry" v-model="d.idExpiry" type="date" class="qj-input" :min="minExpiry" max="2100-12-31" :aria-describedby="describedBy" :aria-invalid="!!err('idExpiry') || undefined" @focus="focus" @blur="blur('idExpiry')" />
+          <QField id="identity-idExpiration" :label="t('identity.expiry')" :error="err('idExpiration')" v-slot="{ describedBy }">
+            <input id="identity-idExpiration" v-model="d.idExpiration" type="date" class="qj-input" :min="minExpiry" max="2100-12-31" :aria-describedby="describedBy" :aria-invalid="!!err('idExpiration') || undefined" @focus="focus" @blur="blur('idExpiration')" />
           </QField>
-          <QField id="identity-dateOfBirth" :label="t('identity.dob')" :error="err('dateOfBirth')" v-slot="{ describedBy }">
+          <QField id="identity-dateOfBirth" :label="t('identity.dob')" :error="err('dateOfBirth')" :hint="d.dateOfBirthSet && !d.dateOfBirth ? t('identity.savedDob') : null" v-slot="{ describedBy }">
             <input id="identity-dateOfBirth" v-model="d.dateOfBirth" type="date" class="qj-input" autocomplete="bday" min="1920-01-01" :max="maxDob" :aria-describedby="describedBy" :aria-invalid="!!err('dateOfBirth') || undefined" @focus="focus" @blur="blur('dateOfBirth')" />
           </QField>
         </div>
@@ -99,10 +102,10 @@ const onZip = (e: Event) => {
         <section class="qj-section" style="margin-top: 8px">
           <h2 class="qj-section__title"><QIcon name="camera" :size="17" />{{ t('identity.photosTitle') }}</h2>
           <div class="qj-row" :class="{ 'qj-row--2': !isPassport }">
-            <ImageUpload id="identity-frontFileId" v-model="d.frontFileId" kind="id_front" :label="isPassport ? t('identity.passportPage') : t('identity.front')" :invalid="!!err('frontFileId')" />
-            <ImageUpload v-if="!isPassport" id="identity-backFileId" v-model="d.backFileId" kind="id_back" :label="t('identity.back')" :invalid="!!err('backFileId')" />
+            <ImageUpload id="identity-id_front" kind="id_front" :label="isPassport ? t('identity.passportPage') : t('identity.front')" :invalid="!!err('id_front')" />
+            <ImageUpload v-if="!isPassport" id="identity-id_back" kind="id_back" :label="t('identity.back')" :invalid="!!err('id_back')" />
           </div>
-          <p v-if="err('frontFileId') || err('backFileId')" class="qj-err" style="margin-top: 8px"><QIcon name="alert" :size="15" />{{ err('frontFileId') || err('backFileId') }}</p>
+          <p v-if="err('id_front') || err('id_back')" class="qj-err" style="margin-top: 8px"><QIcon name="alert" :size="15" />{{ err('id_front') || err('id_back') }}</p>
           <ul class="qj-tips qj-tips--2 qj-tipbox">
             <li v-for="tip in tl('identity.tips')" :key="tip"><QIcon name="check" :size="16" :stroke="2.5" />{{ tip }}</li>
           </ul>

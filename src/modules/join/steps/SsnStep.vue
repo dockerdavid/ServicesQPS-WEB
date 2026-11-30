@@ -81,7 +81,7 @@ const setType = (k: string) => {
       <section class="qj-section" style="margin-top: 4px">
         <h2 class="qj-section__title">{{ t('ssn.cardPhoto') }} <span class="qj-muted qj-small" style="font-weight: 400">({{ t('common.optional') }})</span></h2>
         <div style="max-width: 360px">
-          <ImageUpload id="ssn-cardFileId" v-model="d.cardFileId" kind="ssn_card" :label="t('ssn.cardPhoto')" />
+          <ImageUpload id="ssn-card" kind="ssn_card" allow-pdf :label="t('ssn.cardPhoto')" />
         </div>
       </section>
     </div>

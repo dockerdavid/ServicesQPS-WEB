@@ -1,8 +1,6 @@
 /**
- * Tipos del auto-registro de cleaners. Reflejan el contrato compartido
- * docs/onboarding-spec.md (v1). Los nombres de campos de `data` por paso no
- * los fija el contrato: los que usamos aquí están documentados en
- * STEP_FIELDS (ver onboarding.services.ts) para alinearlos al fusionar.
+ * Tipos del auto-registro de cleaners (docs/onboarding-spec.md v1). Los campos
+ * de `data` por paso son los de la API y están documentados en onboarding.steps.ts.
  */
 
 export type Lang = 'en' | 'es';
@@ -39,7 +37,9 @@ export interface UploadedFile {
   kind: FileKind;
   mime: string;
   size: number;
+  /** URL firmada de 5 minutos (GET /onboarding/files/:id?exp&sig). */
   previewUrl: string;
+  createdAt?: string;
 }
 
 export interface StepState {
@@ -60,12 +60,12 @@ export interface ApplicationView {
   currentStep: StepKey;
   steps: Partial<Record<StepKey, StepState>>;
   files: UploadedFile[];
-  consent: { signed: boolean; signatureId?: string; version?: string; signedAt?: string };
+  consent: { signed: boolean; signatureId?: string; version?: string | null; signedAt?: string | null };
   w9: { signed: boolean; documentId?: string };
   changeRequests: ChangeRequest[];
-  submittedAt?: string;
-  decidedAt?: string;
-  rejectionReason?: string;
+  submittedAt?: string | null;
+  decidedAt?: string | null;
+  rejectionReason?: string | null;
 }
 
 export interface LegalDocument {
@@ -92,13 +92,22 @@ export interface ConsentPayload {
   fullName: string;
 }
 
+/** Documento firmado (GET /onboarding/me/documents). El W-9 es la fila con code 'W9'. */
 export interface SignedDocument {
   id: string;
-  kind: 'consent' | 'w9';
-  title?: string;
-  signedAt?: string;
-  pdfUrl: string;
+  code: string;
+  version: string;
+  language: Lang;
+  title: string | null;
+  fullName: string;
+  method: 'drawn' | 'typed';
+  signedAt: string;
+  /** URL absoluta firmada que vence en 5 minutos: pedir una nueva antes de abrir. */
+  pdfUrl: string | null;
 }
+
+export const W9_CODE = 'W9';
+export const CONSENT_CODE = 'QPS-LEGAL-001';
 
 export interface StartPayload {
   phone: string;

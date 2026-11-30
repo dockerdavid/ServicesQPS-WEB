@@ -156,7 +156,6 @@ const en = {
     signedOn: 'Signed on {date}',
     download: 'Download my signed copy',
     loadError: "We couldn't load the agreement. Check your connection and try again.",
-    fallbackNote: 'Showing the bundled copy (development only).',
     missingDecl: 'Please confirm all three statements.',
     missingSignature: 'Please add your signature.',
   },
@@ -236,6 +235,7 @@ const en = {
     passportPage: 'Photo page',
     tips: ['Place the card on a flat, dark surface', 'All four corners visible', 'Avoid glare — turn off the flash', 'Text must be sharp and readable'],
     savedNumber: 'Saved: ending in {l4}. Type it again only if you need to change it.',
+    savedDob: 'Saved securely. Enter it again only if you need to change it.',
   },
   ssn: {
     title: 'Tax identification',
@@ -306,19 +306,19 @@ const en = {
     classTitle: '3a. Federal tax classification',
     classes: {
       individual: 'Individual / sole proprietor',
-      c_corp: 'C corporation',
-      s_corp: 'S corporation',
+      c_corporation: 'C corporation',
+      s_corporation: 'S corporation',
       partnership: 'Partnership',
-      trust: 'Trust / estate',
+      trust_estate: 'Trust / estate',
       llc: 'Limited liability company (LLC)',
       other: 'Other',
     },
     classHelp: {
       individual: 'Most cleaners choose this. You work for yourself under your own name or SSN/ITIN.',
-      c_corp: 'Your business is incorporated and taxed as a C corporation.',
-      s_corp: 'Your corporation elected S corporation status with the IRS.',
+      c_corporation: 'Your business is incorporated and taxed as a C corporation.',
+      s_corporation: 'Your corporation elected S corporation status with the IRS.',
       partnership: 'You and one or more partners share a business.',
-      trust: 'Rare. Only for trusts or estates.',
+      trust_estate: 'Rare. Only for trusts or estates.',
       llc: 'You registered an LLC. Choose how it is taxed.',
       other: 'Only if none of the above apply.',
     },
@@ -342,8 +342,7 @@ const en = {
       'I am a U.S. citizen or other U.S. person; and',
       'The FATCA code(s) entered on this form (if any) indicating that I am exempt from FATCA reporting is correct.',
     ],
-    certNote: 'The official IRS text is in English. Cross out item 2 only if the IRS notified you that you are currently subject to backup withholding.',
-    backupWithholding: 'The IRS has notified me that I am currently subject to backup withholding (cross out item 2)',
+    certNote: 'The official IRS text is in English. If the IRS has notified you that you are currently subject to backup withholding, do not sign: contact QPS at info@qps1.net first.',
     sign: 'Sign W-9',
     signed: 'W-9 signed',
     download: 'Download my W-9',
@@ -353,6 +352,7 @@ const en = {
     confirmBody: 'We will generate the official IRS Form W-9 with your information and signature.',
   },
   review: {
+    savedPrivately: 'Saved securely',
     title: 'Review and submit',
     subtitle: 'Check that everything is correct. You can edit any section before submitting.',
     incomplete: 'Incomplete',
@@ -427,6 +427,8 @@ const en = {
     sessionBody: 'Your secure session expired. We will text a new code to {phone}.',
     sendNewCode: 'Send code',
     invalidServer: 'Please check this field.',
+    docNotReady: 'The signed copy is still being prepared. Try again in a moment.',
+    phoneLocked: 'Your phone number cannot be changed here: it is the one you verified.',
     multiTab: 'This application is also open in another tab. Changes are synced, but edit in one tab at a time.',
   },
 };
@@ -583,7 +585,6 @@ const es: Dict = {
     signedOn: 'Firmado el {date}',
     download: 'Descargar mi copia firmada',
     loadError: 'No pudimos cargar el acuerdo. Revisa tu conexión e inténtalo de nuevo.',
-    fallbackNote: 'Mostrando la copia incluida (solo desarrollo).',
     missingDecl: 'Confirma las tres declaraciones.',
     missingSignature: 'Agrega tu firma.',
   },
@@ -663,6 +664,7 @@ const es: Dict = {
     passportPage: 'Página de la foto',
     tips: ['Coloca la tarjeta sobre una superficie plana y oscura', 'Las cuatro esquinas visibles', 'Evita reflejos: apaga el flash', 'El texto debe verse nítido'],
     savedNumber: 'Guardado: termina en {l4}. Escríbelo de nuevo solo si necesitas cambiarlo.',
+    savedDob: 'Guardada de forma segura. Escríbela de nuevo solo si necesitas cambiarla.',
   },
   ssn: {
     title: 'Identificación fiscal',
@@ -733,19 +735,19 @@ const es: Dict = {
     classTitle: '3a. Clasificación fiscal federal',
     classes: {
       individual: 'Persona física / propietario único',
-      c_corp: 'Corporación C',
-      s_corp: 'Corporación S',
+      c_corporation: 'Corporación C',
+      s_corporation: 'Corporación S',
       partnership: 'Sociedad (partnership)',
-      trust: 'Fideicomiso / sucesión',
+      trust_estate: 'Fideicomiso / sucesión',
       llc: 'Compañía de responsabilidad limitada (LLC)',
       other: 'Otra',
     },
     classHelp: {
       individual: 'La mayoría de cleaners elige esta. Trabajas por tu cuenta con tu propio nombre y SSN/ITIN.',
-      c_corp: 'Tu negocio está incorporado y tributa como corporación C.',
-      s_corp: 'Tu corporación eligió el estatus de corporación S ante el IRS.',
+      c_corporation: 'Tu negocio está incorporado y tributa como corporación C.',
+      s_corporation: 'Tu corporación eligió el estatus de corporación S ante el IRS.',
       partnership: 'Tienes un negocio con uno o más socios.',
-      trust: 'Poco común. Solo para fideicomisos o sucesiones.',
+      trust_estate: 'Poco común. Solo para fideicomisos o sucesiones.',
       llc: 'Registraste una LLC. Elige cómo tributa.',
       other: 'Solo si ninguna de las anteriores aplica.',
     },
@@ -769,8 +771,7 @@ const es: Dict = {
       'Soy ciudadano estadounidense u otra persona estadounidense; y',
       'Los códigos FATCA indicados en este formulario (si los hay) que indican que estoy exento de reportar bajo FATCA son correctos.',
     ],
-    certNote: 'El texto oficial del IRS está en inglés; esta es una traducción de referencia. Tacha el punto 2 solo si el IRS te notificó que actualmente estás sujeto a retención adicional.',
-    backupWithholding: 'El IRS me notificó que actualmente estoy sujeto a retención adicional (tachar el punto 2)',
+    certNote: 'El texto oficial del IRS está en inglés; esta es una traducción de referencia. Si el IRS te notificó que actualmente estás sujeto a retención adicional, no firmes: primero comunícate con QPS en info@qps1.net.',
     sign: 'Firmar W-9',
     signed: 'W-9 firmado',
     download: 'Descargar mi W-9',
@@ -780,6 +781,7 @@ const es: Dict = {
     confirmBody: 'Generaremos el Formulario W-9 oficial del IRS con tus datos y tu firma.',
   },
   review: {
+    savedPrivately: 'Guardada de forma segura',
     title: 'Revisa y envía',
     subtitle: 'Verifica que todo esté correcto. Puedes editar cualquier sección antes de enviar.',
     incomplete: 'Incompleto',
@@ -854,6 +856,8 @@ const es: Dict = {
     sessionBody: 'Tu sesión segura venció. Te enviaremos un código nuevo al {phone}.',
     sendNewCode: 'Enviar código',
     invalidServer: 'Revisa este campo.',
+    docNotReady: 'La copia firmada aún se está preparando. Inténtalo de nuevo en un momento.',
+    phoneLocked: 'El teléfono no se puede cambiar aquí: es el que verificaste.',
     multiTab: 'Esta solicitud también está abierta en otra pestaña. Los cambios se sincronizan, pero edita en una pestaña a la vez.',
   },
 };
@@ -896,7 +900,7 @@ export const tl = (path: string): string[] => {
 
 export const useI18n = () => ({ t, tl, lang: computed(() => lang.value), setLang });
 
-export const formatDate = (iso?: string, withTime = false) => {
+export const formatDate = (iso?: string | null, withTime = false) => {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
@@ -907,7 +911,7 @@ export const formatDate = (iso?: string, withTime = false) => {
 };
 
 /** Fecha local YYYY-MM-DD (para inputs date) a texto legible sin desfase de zona. */
-export const formatYmd = (ymd?: string) => {
+export const formatYmd = (ymd?: string | null) => {
   if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return ymd ?? '';
   const [y, m, d] = ymd.split('-').map(Number);
   return new Intl.DateTimeFormat(lang.value === 'es' ? 'es-US' : 'en-US', { dateStyle: 'medium' }).format(new Date(y, m - 1, d));

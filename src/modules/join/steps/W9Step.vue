@@ -7,20 +7,22 @@ import SecretInput from '../components/SecretInput.vue';
 import SignatureField from '../components/SignatureField.vue';
 import StepShell from '../components/StepShell.vue';
 import { t, tl } from '../onboarding.i18n';
-import { OnboardingServices, absoluteApiUrl, classifyError } from '../onboarding.services';
+import { OnboardingServices, classifyError } from '../onboarding.services';
+import SignedDocButton from '../components/SignedDocButton.vue';
 import { useStepForm } from '../useStepForm';
 import { US_STATES } from '../utils/us-states';
 import { digits, formatTaxId, isValidEin, isValidItin, isValidSsn, isValidZip } from '../utils/validators';
-import type { SignaturePayload } from '../onboarding.types';
+import { W9_CODE, type SignaturePayload } from '../onboarding.types';
 
 /**
  * Paso 8: W-9 (Rev. March 2024) prellenado con los pasos anteriores.
- * Flujo: guardar datos → firmar (POST /me/w9/sign) → marcar completo.
+ * Flujo: validar y marcar completo en la API (el PDF se llena con lo guardado)
+ * → confirmar → firmar (POST /me/w9/sign).
  */
 defineProps<{ eyebrow: string }>();
 const emit = defineEmits<{ back: []; next: [] }>();
 
-const CLASSES = ['individual', 'c_corp', 's_corp', 'partnership', 'trust', 'llc', 'other'] as const;
+const CLASSES = ['individual', 'c_corporation', 's_corporation', 'partnership', 'trust_estate', 'llc', 'other'] as const;
 
 const validate = (d: Record<string, any>) => {
   const e: Record<string, string> = {};
@@ -47,6 +49,8 @@ const stepTinLast4 = computed(() => ssn.value.ssnLast4 ?? (ssn.value.taxId ? dig
 const stepTinType = computed(() => String(ssn.value.taxIdType ?? 'ssn').toUpperCase());
 
 onMounted(() => {
+  // Ya firmado: no se toca nada (cualquier cambio obligaría a firmar de nuevo).
+  if (store.app?.w9.signed) return;
   const v = d.value;
   const acc = store.drafts.account ?? {};
   const idn = store.drafts.identity ?? {};
@@ -60,7 +64,6 @@ onMounted(() => {
   fill('city', idn.city);
   fill('state', idn.state);
   fill('zip', idn.zip);
-  if (v.useStepTin === undefined) v.useStepTin = true;
 });
 
 // ---- firma ----
@@ -68,7 +71,6 @@ const signature = ref<SignaturePayload | null>(null);
 const signedServer = computed(() => !!store.app?.w9.signed);
 const editedAfterSign = ref(false);
 const signed = computed(() => signedServer.value && !editedAfterSign.value);
-const pdfUrl = ref<string | null>(null);
 const confirmOpen = ref(false);
 const signing = ref(false);
 const signError = ref<string | null>(null);
@@ -81,38 +83,24 @@ watch(
   },
 );
 
-onMounted(async () => {
-  if (!signedServer.value) return;
-  try {
-    const docs = await OnboardingServices.documents();
-    const w = docs.find((x) => x.kind === 'w9');
-    if (w) pdfUrl.value = absoluteApiUrl(w.pdfUrl);
-  } catch {
-    /* sin enlace */
-  }
-});
 
 const onNext = async () => {
   if (signed.value) {
     if (await submit()) emit('next');
     return;
   }
-  // validar campos y firma antes de abrir la confirmación
-  const ok = await submit(async () => {
-    if (!signature.value) {
-      sigMissing.value = true;
-      formError.value = t('w9.mustSign');
-      document.getElementById('w9-sig-tab-drawn')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      return false;
-    }
-    sigMissing.value = false;
-    // guardar los datos antes de firmar (el PDF se genera con lo guardado)
-    await store.flush('w9');
-    signError.value = null;
-    confirmOpen.value = true;
-    return false; // completar después de firmar
-  });
-  if (ok) emit('next');
+  // La firma se pide antes de validar en el servidor para no hacer esperar dos veces.
+  if (!signature.value) {
+    sigMissing.value = true;
+    formError.value = t('w9.mustSign');
+    document.getElementById('w9-sig-tab-drawn')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return;
+  }
+  sigMissing.value = false;
+  // Guarda y valida todo el paso en la API: el PDF oficial se llena con lo guardado.
+  if (!(await submit())) return;
+  signError.value = null;
+  confirmOpen.value = true;
 };
 
 const sign = async () => {
@@ -121,13 +109,11 @@ const sign = async () => {
   signError.value = null;
   try {
     const res = await OnboardingServices.signW9(signature.value);
-    pdfUrl.value = absoluteApiUrl(res.pdfUrl);
     if (store.app) store.app.w9 = { signed: true, documentId: res.w9DocumentId };
     editedAfterSign.value = false;
     confirmOpen.value = false;
-    const done = await store.completeStep('w9');
-    if (done.ok) emit('next');
-    else formError.value = t('errors.fixBelow');
+    await store.refresh();
+    emit('next');
   } catch (e) {
     const info = classifyError(e);
     signError.value = info.kind === 'network' ? t('errors.network') : info.kind === 'validation' ? t('errors.fixBelow') : t('errors.generic');
@@ -190,7 +176,7 @@ const tinFmt = (v: string) => formatTaxId(v, d.value.tinType === 'ein' ? 'ein' :
         <QField v-if="d.taxClassification === 'other'" id="w9-otherClassification" :label="t('w9.otherClass')" :error="err('otherClassification')" v-slot="{ describedBy }">
           <input id="w9-otherClassification" v-model="d.otherClassification" class="qj-input" maxlength="60" :aria-describedby="describedBy" :aria-invalid="!!err('otherClassification') || undefined" @focus="focus" @blur="blur('otherClassification')" />
         </QField>
-        <label v-if="['partnership', 'trust', 'llc'].includes(d.taxClassification)" class="qj-check" :class="{ 'is-on': d.foreignPartners }">
+        <label v-if="['partnership', 'trust_estate', 'llc'].includes(d.taxClassification)" class="qj-check" :class="{ 'is-on': d.foreignPartners }">
           <input v-model="d.foreignPartners" type="checkbox" />
           <span class="box"><QIcon name="check" :size="15" :stroke="3" /></span>
           <span class="txt">{{ t('w9.foreignPartners') }}</span>
@@ -259,13 +245,8 @@ const tinFmt = (v: string) => formatTaxId(v, d.value.tinType === 'ein' ? 'ein' :
           <h2 id="w9-cert-title" class="qj-section__title">{{ t('w9.certTitle') }}</h2>
           <p class="qj-small" style="margin: 0 0 8px">{{ t('w9.certIntro') }}</p>
           <ol>
-            <li v-for="(c, i) in tl('w9.cert')" :key="i" :class="{ struck: i === 1 && d.backupWithholding }">{{ c }}</li>
+            <li v-for="(c, i) in tl('w9.cert')" :key="i">{{ c }}</li>
           </ol>
-          <label class="qj-check" :class="{ 'is-on': d.backupWithholding }" style="margin-top: 10px">
-            <input v-model="d.backupWithholding" type="checkbox" />
-            <span class="box"><QIcon name="check" :size="15" :stroke="3" /></span>
-            <span class="txt qj-small">{{ t('w9.backupWithholding') }}</span>
-          </label>
           <p class="qj-hint" style="margin-top: 8px">{{ t('w9.certNote') }}</p>
         </section>
 
@@ -274,7 +255,7 @@ const tinFmt = (v: string) => formatTaxId(v, d.value.tinType === 'ein' ? 'ein' :
           <div v-if="signed" class="qj-signedrow">
             <QIcon name="checkCircle" :size="22" />
             <span><strong>{{ t('w9.signed') }}</strong></span>
-            <a v-if="pdfUrl" :href="pdfUrl" target="_blank" rel="noopener" download="W-9.pdf" class="qj-btn qj-btn--ghost qj-btn--sm"><QIcon name="download" :size="16" />{{ t('w9.download') }}</a>
+            <SignedDocButton :code="W9_CODE" :label="t('w9.download')" small />
           </div>
           <template v-else>
             <p v-if="editedAfterSign" class="qj-note qj-note--warn" style="margin-bottom: 12px"><QIcon name="info" />{{ t('w9.resign') }}</p>
@@ -311,7 +292,6 @@ const tinFmt = (v: string) => formatTaxId(v, d.value.tinType === 'ein' ? 'ein' :
 .qj-tinrow .qj-btn { margin-left: auto; }
 .qj-w9__cert { background: #fbfaf7; border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
 .qj-w9__cert ol { margin: 0; padding-left: 20px; font-size: 13.5px; color: var(--ink-2); display: grid; gap: 6px; }
-.qj-w9__cert li.struck { text-decoration: line-through; color: var(--faint); }
 .qj-signedrow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 14px 16px; border-radius: 12px; background: var(--ok-soft); color: var(--ok); }
 .qj-signedrow strong { color: #0b5a47; }
 .qj-signedrow .qj-btn { margin-left: auto; }

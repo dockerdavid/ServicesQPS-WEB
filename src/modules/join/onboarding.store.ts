@@ -1,8 +1,8 @@
 import { defineStore } from 'pinia';
 import { computed, reactive, ref, watch } from 'vue';
 import { OnboardingServices, classifyError, setApplicantTokenProvider, type ApiErrorInfo } from './onboarding.services';
-import type { ApplicationView, Lang, StepKey } from './onboarding.types';
-import { ALL_STEPS, WIZARD_STEPS, buildPayload, stripSensitive } from './onboarding.steps';
+import type { ApplicationView, FileKind, Lang, StepKey, UploadedFile } from './onboarding.types';
+import { ALL_STEPS, SENSITIVE_KEYS, WIZARD_STEPS, buildPayload, fromApiData, mapServerErrors, stripSensitive } from './onboarding.steps';
 import { lang } from './onboarding.i18n';
 
 /**
@@ -121,13 +121,11 @@ export const useApplicantStore = defineStore('qps-applicant', () => {
   const hydrateDrafts = (view: ApplicationView, force = false) => {
     for (const key of ALL_STEPS) {
       if (!force && (dirty.has(key) || pending.has(key) || focusedStep === key)) continue;
-      const data = view.steps[key]?.data ?? {};
+      const data = fromApiData(key, view.steps[key]?.data ?? {});
       const current = drafts[key] ?? {};
       // conservar los sensibles escritos en esta sesión (el servidor solo da last4)
-      const keepLocal = Object.fromEntries(
-        Object.entries(current).filter(([k]) => ['taxId', 'taxIdConfirm', 'accountNumber', 'accountNumberConfirm', 'routingNumber', 'idNumber', 'permitNumber', 'tin'].includes(k)),
-      );
-      drafts[key] = { ...JSON.parse(JSON.stringify(data)), ...keepLocal };
+      const keepLocal = Object.fromEntries(Object.entries(current).filter(([k]) => SENSITIVE_KEYS.has(k)));
+      drafts[key] = { ...data, ...keepLocal };
     }
   };
 
@@ -135,7 +133,7 @@ export const useApplicantStore = defineStore('qps-applicant', () => {
     app.value = view;
     for (const key of ALL_STEPS) {
       const errs = view.steps[key]?.errors;
-      if (errs && Object.keys(errs).length) serverErrors[key] = { ...errs };
+      if (errs && Object.keys(errs).length) serverErrors[key] = mapServerErrors(errs);
       else delete serverErrors[key];
     }
     if (opts.hydrate) hydrateDrafts(view, opts.force);
@@ -162,7 +160,8 @@ export const useApplicantStore = defineStore('qps-applicant', () => {
   const persistPending = () => {
     try {
       const out: Record<string, any> = {};
-      pending.forEach((_v, k) => (out[k] = stripSensitive(buildPayload(k, drafts[k] ?? {}))));
+      // Borrador de la UI sin sensibles (se re-hidrata tal cual al recargar).
+      pending.forEach((_v, k) => (out[k] = stripSensitive(drafts[k] ?? {})));
       if (Object.keys(out).length && token.value) localStorage.setItem(LS_PENDING, JSON.stringify({ appId: app.value?.id, steps: out }));
       else localStorage.removeItem(LS_PENDING);
     } catch {
@@ -259,7 +258,7 @@ export const useApplicantStore = defineStore('qps-applicant', () => {
           return false;
         }
         if (info.kind === 'validation') {
-          if (info.fieldErrors) serverErrors[step] = { ...info.fieldErrors };
+          if (info.fieldErrors) serverErrors[step] = mapServerErrors(info.fieldErrors);
           saveStatus.value = 'saved';
           return false;
         }
@@ -302,11 +301,17 @@ export const useApplicantStore = defineStore('qps-applicant', () => {
       const view = await OnboardingServices.patchStep(step, buildPayload(step, drafts[step] ?? {}), true);
       applyView(view);
       dirty.delete(step);
-      delete serverErrors[step];
       savedAt.value = Date.now();
       saveStatus.value = 'saved';
       channel?.postMessage({ type: 'saved', tabId, step });
       persistPending();
+      // La API responde 200 aunque el paso no quede completo: los errores vienen en steps[step].errors.
+      if (!view.steps[step]?.complete) {
+        const errors = mapServerErrors(view.steps[step]?.errors);
+        serverErrors[step] = errors;
+        return { ok: false, errors, info: { kind: 'validation', status: 200, fieldErrors: errors } };
+      }
+      delete serverErrors[step];
       return { ok: true };
     } catch (e) {
       const info = classifyError(e);
@@ -317,11 +322,26 @@ export const useApplicantStore = defineStore('qps-applicant', () => {
         scheduleRetry();
       } else saveStatus.value = 'saved';
       if (info.kind === 'validation') {
-        serverErrors[step] = { ...(info.fieldErrors ?? {}) };
-        return { ok: false, errors: info.fieldErrors, info };
+        serverErrors[step] = mapServerErrors(info.fieldErrors);
+        return { ok: false, errors: serverErrors[step], info };
       }
       handleBlockingError(info);
       return { ok: false, info };
+    }
+  };
+
+  // ---------------------------------------------------------------- files
+  /** Archivos vivos de un tipo (la API los enlaza por `kind`, no por campos del paso). */
+  const filesOf = (kind: FileKind): UploadedFile[] => (app.value?.files ?? []).filter((f) => f.kind === kind);
+  const fileOf = (kind: FileKind): UploadedFile | null => filesOf(kind)[0] ?? null;
+
+  /** Tras subir/borrar: la completitud de photo/identity/work_permit depende de los archivos. */
+  const syncFiles = async () => {
+    if (!token.value) return;
+    try {
+      applyView(await OnboardingServices.me());
+    } catch (e) {
+      handleBlockingError(classifyError(e));
     }
   };
 
@@ -548,5 +568,8 @@ export const useApplicantStore = defineStore('qps-applicant', () => {
     prevStep,
     handleBlockingError,
     hasPending: () => pending.size > 0 || inflight.size > 0,
+    filesOf,
+    fileOf,
+    syncFiles,
   };
 });

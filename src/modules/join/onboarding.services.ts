@@ -19,27 +19,11 @@ import type {
  * Instancia propia de axios (igual que ApprovalLinkView): sin los
  * interceptores del panel (token de usuario, gate de cambio de clave,
  * redirección a /auth). El token del aspirante lo inyecta el store.
- *
- * Con VITE_ONBOARDING_MOCK=true se usa un adaptador en memoria que
- * implementa el contrato (OTP 123456) para probar el flujo sin API.
  */
 export const onboardingApi = axios.create({
   baseURL: import.meta.env.VITE_API_URL,
   timeout: 30_000,
 });
-
-export const isMock = import.meta.env.VITE_ONBOARDING_MOCK === 'true';
-
-let mockReady: Promise<void> | null = null;
-const ensureMock = () => {
-  if (!isMock) return Promise.resolve();
-  if (!mockReady) {
-    mockReady = import('./onboarding.mock').then(({ mockAdapter }) => {
-      onboardingApi.defaults.adapter = mockAdapter;
-    });
-  }
-  return mockReady;
-};
 
 let tokenProvider: () => string | null = () => null;
 export const setApplicantTokenProvider = (fn: () => string | null) => {
@@ -54,10 +38,7 @@ onboardingApi.interceptors.request.use((config) => {
   return config;
 });
 
-const call = async <T>(fn: () => Promise<{ data: T }>): Promise<T> => {
-  await ensureMock();
-  return (await fn()).data;
-};
+const call = async <T>(fn: () => Promise<{ data: T }>): Promise<T> => (await fn()).data;
 
 export const OnboardingServices = {
   // ---- acceso público ----
@@ -116,6 +97,24 @@ export const OnboardingServices = {
     call<{ w9DocumentId: string; pdfUrl: string }>(() => onboardingApi.post('/onboarding/me/w9/sign', { signature })),
 
   documents: () => call<SignedDocument[]>(() => onboardingApi.get('/onboarding/me/documents')),
+
+  /**
+   * Descarga la copia firmada más reciente de un documento (QPS-LEGAL-001 o W9).
+   * Las URLs firmadas vencen en 5 minutos: siempre se pide una nueva. El PDF
+   * llega como `attachment`, así que navegar a él descarga sin salir de la página.
+   */
+  downloadSigned: async (code: string): Promise<boolean> => {
+    const docs = await OnboardingServices.documents();
+    const doc = docs.find((d) => d.code === code && d.pdfUrl);
+    if (!doc?.pdfUrl) return false;
+    const a = document.createElement('a');
+    a.href = absoluteApiUrl(doc.pdfUrl);
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    return true;
+  },
 
   submit: () => call<ApplicationView>(() => onboardingApi.post('/onboarding/me/submit')),
 

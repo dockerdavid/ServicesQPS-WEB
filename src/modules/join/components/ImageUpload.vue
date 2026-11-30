@@ -11,12 +11,16 @@ import { MAX_UPLOAD_BYTES, formatBytes, isPdf, prepareImage } from '../utils/ima
 /**
  * Casilla de archivo: cámara con guía o galería → compresión en el cliente →
  * subida con barra de progreso → vista previa / reintentar / cambiar / quitar.
- * v-model = fileId.
+ *
+ * La API enlaza los archivos por `kind` (no hay campos fileId en los pasos):
+ * la casilla muestra el archivo de ese tipo que hay en la solicitud, o el que
+ * indique `fileId` cuando el tipo admite varios (permiso de trabajo).
  */
 const props = withDefaults(
   defineProps<{
     id: string;
-    modelValue: string | null | undefined;
+    /** Archivo concreto (tipos con varios archivos); si se omite, el primero del `kind`. */
+    fileId?: string | null;
     kind: FileKind;
     label: string;
     guide?: 'face' | 'card';
@@ -25,13 +29,17 @@ const props = withDefaults(
     round?: boolean;
     describedBy?: string;
   }>(),
-  { guide: 'card' },
+  { guide: 'card', fileId: undefined },
 );
-const emit = defineEmits<{ 'update:modelValue': [string | null] }>();
 const store = useApplicantStore();
 
+/** Tipos que la API reemplaza sola al subir otro (máximo 1 por solicitud). */
+const SINGLE_KINDS: FileKind[] = ['profile_photo', 'id_front', 'id_back'];
+
+const currentId = computed<string | null>(() => (props.fileId !== undefined ? props.fileId : store.fileOf(props.kind)?.fileId ?? null));
+
 type Phase = 'empty' | 'processing' | 'uploading' | 'error' | 'done';
-const phase = ref<Phase>(props.modelValue ? 'done' : 'empty');
+const phase = ref<Phase>(currentId.value ? 'done' : 'empty');
 const progress = ref(0);
 const localUrl = ref<string | null>(null);
 const pdfName = ref<string | null>(null);
@@ -43,12 +51,12 @@ const fileInput = ref<HTMLInputElement | null>(null);
 let pendingBlob: { blob: Blob; name: string } | null = null;
 let controller: AbortController | null = null;
 
-const serverFile = computed(() => store.app?.files.find((f) => f.fileId === props.modelValue) ?? null);
+const serverFile = computed(() => store.app?.files.find((f) => f.fileId === currentId.value) ?? null);
 const previewSrc = computed(() => localUrl.value ?? serverFile.value?.previewUrl ?? null);
 const isPdfFile = computed(() => !!pdfName.value || serverFile.value?.mime === 'application/pdf');
 
 watch(
-  () => props.modelValue,
+  currentId,
   (v) => {
     if (v && phase.value === 'empty') phase.value = 'done';
     if (!v && phase.value === 'done') phase.value = 'empty';
@@ -71,15 +79,17 @@ const upload = async () => {
   progress.value = 0;
   errorMsg.value = null;
   controller = new AbortController();
-  const previous = props.modelValue;
+  const previous = currentId.value;
   try {
     const res = await OnboardingServices.uploadFile(pendingBlob.blob, props.kind, pendingBlob.name, (p) => (progress.value = p), controller.signal);
     progress.value = 100;
-    if (store.app) store.app.files = [...store.app.files.filter((f) => f.fileId !== previous), res];
-    emit('update:modelValue', res.fileId);
+    // En los tipos de un solo archivo la API ya borró el anterior; en los demás se reemplaza la casilla.
+    if (previous && previous !== res.fileId && !SINGLE_KINDS.includes(props.kind)) await OnboardingServices.deleteFile(previous).catch(() => undefined);
+    if (store.app) store.app.files = [...store.app.files.filter((f) => f.fileId !== previous && f.kind !== (SINGLE_KINDS.includes(props.kind) ? props.kind : '')), res];
     phase.value = 'done';
     pendingBlob = null;
-    if (previous && previous !== res.fileId) OnboardingServices.deleteFile(previous).catch(() => undefined);
+    // La completitud de foto / ID / permiso depende de los archivos.
+    void store.syncFiles();
   } catch (e) {
     const info = classifyError(e);
     phase.value = 'error';
@@ -99,7 +109,7 @@ const handleFile = async (file: File) => {
   if (isPdf(file)) {
     if (!props.allowPdf) {
       errorMsg.value = t('upload.unsupported');
-      phase.value = props.modelValue ? 'done' : 'empty';
+      phase.value = currentId.value ? 'done' : 'empty';
       return;
     }
     if (file.size > MAX_UPLOAD_BYTES) {
@@ -128,7 +138,7 @@ const handleFile = async (file: File) => {
     pendingBlob = { blob: prepared.blob, name: prepared.filename };
     await upload();
   } catch {
-    phase.value = props.modelValue ? 'done' : 'empty';
+    phase.value = currentId.value ? 'done' : 'empty';
     errorMsg.value = t('upload.unreadable');
   }
 };
@@ -153,15 +163,15 @@ const openPicker = (capture = false) => {
 };
 
 const remove = async () => {
-  const id = props.modelValue;
-  emit('update:modelValue', null);
+  const id = currentId.value;
   setLocal(null);
   pdfName.value = null;
   warnings.value = [];
   phase.value = 'empty';
   if (id) {
     if (store.app) store.app.files = store.app.files.filter((f) => f.fileId !== id);
-    OnboardingServices.deleteFile(id).catch(() => undefined);
+    await OnboardingServices.deleteFile(id).catch(() => undefined);
+    void store.syncFiles();
   }
 };
 

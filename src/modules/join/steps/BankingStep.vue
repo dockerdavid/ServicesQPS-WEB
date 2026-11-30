@@ -24,7 +24,7 @@ const validate = (d: Record<string, any>) => {
   const a = String(d.accountNumber ?? '');
   if (!a && !d.accountLast4) e.accountNumber = 'required';
   else if (a && !isValidAccount(a)) e.accountNumber = 'account';
-  else if (a && a !== String(d.accountNumberConfirm ?? '')) e.accountNumberConfirm = d.accountNumberConfirm ? 'mismatch' : 'required';
+  else if (a && digits(a) !== digits(d.accountNumberConfirm)) e.accountNumberConfirm = d.accountNumberConfirm ? 'mismatch' : 'required';
   if (!d.accountType) e.accountType = 'required';
   return e;
 };
@@ -44,7 +44,7 @@ const routingValid = computed(() => digits(d.value.routingNumber).length === 9 &
 const routingErr = computed(() => (digits(d.value.routingNumber).length === 9 && !routingValid.value ? t('errors.aba') : err('routingNumber')));
 const hint = computed(() => (routingValid.value ? bankHintFor(digits(d.value.routingNumber)) : null));
 const showHint = computed(() => !!hint.value && String(d.value.bankName ?? '').trim().toLowerCase() !== hint.value!.toLowerCase());
-const accountOk = computed(() => isValidAccount(d.value.accountNumber ?? '') && d.value.accountNumber === d.value.accountNumberConfirm);
+const accountOk = computed(() => isValidAccount(d.value.accountNumber ?? '') && digits(d.value.accountNumber) === digits(d.value.accountNumberConfirm));
 </script>
 
 <template>
@@ -109,7 +109,7 @@ const accountOk = computed(() => isValidAccount(d.value.accountNumber ?? '') && 
       <section class="qj-section" style="margin-top: 4px">
         <h2 class="qj-section__title">{{ t('banking.proof') }} <span class="qj-muted qj-small" style="font-weight: 400">({{ t('common.optional') }})</span></h2>
         <div style="max-width: 360px">
-          <ImageUpload id="banking-proofFileId" v-model="d.proofFileId" kind="bank_proof" allow-pdf :label="t('banking.proof')" />
+          <ImageUpload id="banking-proof" kind="bank_proof" allow-pdf :label="t('banking.proof')" />
         </div>
       </section>
     </div>

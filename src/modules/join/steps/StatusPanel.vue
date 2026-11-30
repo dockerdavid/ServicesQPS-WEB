@@ -2,9 +2,10 @@
 import { computed, onMounted, ref } from 'vue';
 import QIcon from '../components/QIcon.vue';
 import { formatDate, t } from '../onboarding.i18n';
-import { OnboardingServices, absoluteApiUrl } from '../onboarding.services';
+import { OnboardingServices } from '../onboarding.services';
+import SignedDocButton from '../components/SignedDocButton.vue';
 import { useApplicantStore } from '../onboarding.store';
-import type { SignedDocument, StepKey } from '../onboarding.types';
+import { W9_CODE, type SignedDocument, type StepKey } from '../onboarding.types';
 
 /** Estado tras enviar: línea de tiempo, notas del revisor y documentos firmados. */
 const emit = defineEmits<{ fix: [StepKey]; continueDraft: [] }>();
@@ -16,7 +17,9 @@ const refreshing = ref(false);
 
 const loadDocs = async () => {
   try {
-    docs.value = await OnboardingServices.documents();
+    // Solo la copia más reciente de cada documento (el W-9 puede haberse firmado de nuevo).
+    const seen = new Set<string>();
+    docs.value = (await OnboardingServices.documents()).filter((d) => d.pdfUrl && !seen.has(d.code) && seen.add(d.code));
   } catch {
     docs.value = [];
   }
@@ -103,10 +106,10 @@ const hero = computed(() => {
         <li v-for="doc in docs" :key="doc.id">
           <QIcon name="file" :size="20" />
           <span>
-            <strong>{{ doc.kind === 'w9' ? 'IRS Form W-9' : 'QPS-LEGAL-001' }}</strong>
+            <strong>{{ doc.code === W9_CODE ? 'IRS Form W-9' : `${doc.code} · v${doc.version}` }}</strong>
             <small v-if="doc.signedAt">{{ t('review.signedAt', { date: formatDate(doc.signedAt, true) }) }}</small>
           </span>
-          <a :href="absoluteApiUrl(doc.pdfUrl)" target="_blank" rel="noopener" class="qj-btn qj-btn--ghost qj-btn--sm" :download="`${doc.kind}.pdf`"><QIcon name="download" :size="16" />{{ t('common.download') }}</a>
+          <SignedDocButton :code="doc.code" small />
         </li>
       </ul>
       <p v-else class="qj-muted qj-small">{{ t('status.noDocuments') }}</p>

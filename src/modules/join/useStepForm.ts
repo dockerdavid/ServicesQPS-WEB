@@ -7,11 +7,36 @@ const KNOWN = new Set([
   'required', 'email', 'phone', 'zip', 'date', 'expired', 'under18', 'aba', 'account', 'mismatch', 'ssn', 'itin', 'ein', 'code', 'file',
 ]);
 
+/** Códigos de la API (step-validation.ts) → claves de i18n. */
+const SERVER_CODES: Record<string, string> = {
+  underage: 'under18',
+  file_required: 'file',
+  phone_locked: 'phoneLocked',
+  unknown_field: 'invalidServer',
+};
+
+/** `invalid` de la API: mensaje específico según el campo. */
+const INVALID_BY_FIELD: Record<string, string> = {
+  email: 'email',
+  zip: 'zip',
+  routingNumber: 'aba',
+  accountNumber: 'account',
+  idExpiration: 'date',
+  permitExpiration: 'date',
+  dateOfBirth: 'date',
+  ein: 'ein',
+};
+
 /** Traduce un código de error (cliente o servidor) al idioma activo. */
-export const errorText = (code?: string | null) => {
+export const errorText = (code?: string | null, field?: string, ctx: Record<string, any> = {}) => {
   if (!code) return null;
   if (KNOWN.has(code)) return t(`errors.${code}`);
-  if (code === 'invalid') return t('errors.invalidServer');
+  if (SERVER_CODES[code]) return t(`errors.${SERVER_CODES[code]}`);
+  if (code === 'invalid' && field) {
+    if (field === 'taxId') return t(`errors.${ctx.taxIdType === 'itin' ? 'itin' : ctx.taxIdType === 'ein' ? 'ein' : 'ssn'}`);
+    if (field === 'tin') return t(`errors.${ctx.tinType === 'ein' ? 'ein' : 'ssn'}`);
+    if (INVALID_BY_FIELD[field]) return t(`errors.${INVALID_BY_FIELD[field]}`);
+  }
   return t('errors.invalidServer');
 };
 
@@ -46,7 +71,7 @@ export const useStepForm = (step: StepKey, validate: (d: Record<string, any>) =>
     const c = clientErrors.value[field];
     if (c && (showAll.value || touched.has(field))) return errorText(c);
     const s = store.serverErrors[step]?.[field];
-    return s ? errorText(s) : null;
+    return s ? errorText(s, field, d.value ?? {}) : null;
   };
 
   const blur = (field: string) => {

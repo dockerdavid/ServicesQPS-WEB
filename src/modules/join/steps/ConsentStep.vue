@@ -6,9 +6,10 @@ import QModal from '../components/QModal.vue';
 import SignatureField from '../components/SignatureField.vue';
 import StepShell from '../components/StepShell.vue';
 import { formatDate, lang, t } from '../onboarding.i18n';
-import { OnboardingServices, absoluteApiUrl, classifyError, isMock } from '../onboarding.services';
+import { OnboardingServices, classifyError } from '../onboarding.services';
+import SignedDocButton from '../components/SignedDocButton.vue';
 import { useApplicantStore } from '../onboarding.store';
-import type { LegalDocument, SignaturePayload } from '../onboarding.types';
+import { CONSENT_CODE, type LegalDocument, type SignaturePayload } from '../onboarding.types';
 import { sanitizeLegalHtml } from '../utils/sanitize-html';
 
 /**
@@ -20,12 +21,11 @@ defineProps<{ eyebrow: string }>();
 const emit = defineEmits<{ back: []; next: [] }>();
 const store = useApplicantStore();
 
-const LEGAL_CODE = 'QPS-LEGAL-001';
+const LEGAL_CODE = CONSENT_CODE;
 const doc = ref<LegalDocument | null>(null);
 const html = ref('');
 const loading = ref(true);
 const loadError = ref<string | null>(null);
-const usingFallback = ref(false);
 
 const scroller = ref<HTMLElement | null>(null);
 const sentinel = ref<HTMLElement | null>(null);
@@ -41,7 +41,6 @@ const showErrors = ref(false);
 const confirmOpen = ref(false);
 const signing = ref(false);
 const signError = ref<string | null>(null);
-const pdfUrl = ref<string | null>(null);
 const signedAt = ref<string | null>(store.app?.consent.signedAt ?? null);
 
 const signed = computed(() => !!store.app?.consent.signed);
@@ -49,7 +48,6 @@ const signed = computed(() => !!store.app?.consent.signed);
 const loadDoc = async () => {
   loading.value = true;
   loadError.value = null;
-  usingFallback.value = false;
   reachedEnd.value = false;
   readPct.value = 0;
   try {
@@ -59,15 +57,8 @@ const loadDoc = async () => {
   } catch (e) {
     const info = classifyError(e);
     if (info.kind === 'disabled') store.blocking.disabled = true;
-    // copia incluida: solo para desarrollo local sin API
-    if (import.meta.env.DEV || isMock) {
-      const raw = lang.value === 'es'
-        ? (await import('../legal/QPS-LEGAL-001-es.html?raw')).default
-        : (await import('../legal/QPS-LEGAL-001-en.html?raw')).default;
-      doc.value = { id: 'local-fallback', code: LEGAL_CODE, version: '1.0', language: lang.value, title: '', html: raw, effectiveDate: '2026-12-01', sha256: '' };
-      html.value = sanitizeLegalHtml(raw);
-      usingFallback.value = true;
-    } else loadError.value = info.kind === 'network' ? t('errors.network') : t('consent.loadError');
+    // Sin el documento oficial de la API no se puede firmar (se firma exactamente lo mostrado).
+    loadError.value = info.kind === 'network' ? t('errors.network') : t('consent.loadError');
   } finally {
     loading.value = false;
     await nextTick();
@@ -104,22 +95,8 @@ const keepReading = () => {
   el.scrollBy({ top: el.clientHeight * 0.85, behavior: 'smooth' });
 };
 
-const loadSignedCopy = async () => {
-  try {
-    const docs = await OnboardingServices.documents();
-    const c = docs.find((x) => x.kind === 'consent');
-    if (c) {
-      pdfUrl.value = absoluteApiUrl(c.pdfUrl);
-      signedAt.value = c.signedAt ?? signedAt.value;
-    }
-  } catch {
-    /* el botón de descarga simplemente no aparece */
-  }
-};
-
 onMounted(() => {
-  if (signed.value) void loadSignedCopy();
-  else void loadDoc();
+  if (!signed.value) void loadDoc();
 });
 onBeforeUnmount(() => io?.disconnect());
 watch(lang, () => {
@@ -161,7 +138,6 @@ const sign = async () => {
       signature: signature.value,
       fullName: fullName.value.trim().replace(/\s+/g, ' '),
     });
-    pdfUrl.value = absoluteApiUrl(res.pdfUrl);
     signedAt.value = res.signedAt;
     confirmOpen.value = false;
     store.blocking.consentRequired = false;
@@ -197,9 +173,7 @@ const confirmText = computed(() => {
       <div class="qj-signed__seal" aria-hidden="true"><QIcon name="checkCircle" :size="34" /></div>
       <p class="qj-signed__t">QPS-LEGAL-001 · v{{ store.app?.consent.version ?? '1.0' }}</p>
       <p v-if="signedAt" class="qj-muted qj-small">{{ t('consent.signedOn', { date: formatDate(signedAt, true) }) }}</p>
-      <a v-if="pdfUrl" :href="pdfUrl" target="_blank" rel="noopener" download="QPS-LEGAL-001-signed.pdf" class="qj-btn qj-btn--ghost" style="margin-top: 14px">
-        <QIcon name="download" />{{ t('consent.download') }}
-      </a>
+      <SignedDocButton :code="LEGAL_CODE" :label="t('consent.download')" style="margin-top: 14px" />
     </div>
 
     <template v-else>
@@ -239,7 +213,6 @@ const confirmText = computed(() => {
           </p>
           <button v-if="!reachedEnd" type="button" class="qj-btn qj-btn--sm qj-btn--ghost" @click="keepReading"><QIcon name="scroll" :size="16" />{{ t('consent.keepReading') }}</button>
         </div>
-        <p v-if="usingFallback" class="qj-hint" style="margin-top: 6px">{{ t('consent.fallbackNote') }}</p>
       </div>
 
       <!-- declaraciones -->

@@ -5,7 +5,7 @@ import StepShell from '../components/StepShell.vue';
 import { formatDate, formatYmd, t } from '../onboarding.i18n';
 import { OnboardingServices, classifyError } from '../onboarding.services';
 import { useApplicantStore } from '../onboarding.store';
-import type { StepKey } from '../onboarding.types';
+import type { FileKind, StepKey } from '../onboarding.types';
 import { WIZARD_STEPS } from '../onboarding.steps';
 import { digits, formatUsPhone } from '../utils/validators';
 
@@ -22,7 +22,7 @@ const showErrors = ref(false);
 const dr = (k: StepKey) => store.drafts[k] ?? {};
 const l4 = (server?: string, local?: string) => server || (local ? digits(local).slice(-4) : '');
 const masked = (v: string) => (v ? `•••• ${v}` : '—');
-const fileCount = (ids: (string | null | undefined)[]) => ids.filter(Boolean).length;
+const fileCount = (...kinds: FileKind[]) => kinds.reduce((n, k) => n + store.filesOf(k).length, 0);
 
 const cards = computed(() => {
   const acc = dr('account'), idn = dr('identity'), ssn = dr('ssn'), wp = dr('work_permit'), bank = dr('banking'), w9 = dr('w9');
@@ -42,17 +42,17 @@ const cards = computed(() => {
       icon: 'doc',
       rows: [['QPS-LEGAL-001', store.app?.consent.signed ? t('review.signedAt', { date: formatDate(store.app.consent.signedAt, true) }) : t('review.incomplete')]],
     },
-    { key: 'photo', icon: 'camera', rows: [[t('photo.title'), dr('photo').fileId ? t('upload.uploaded') : '—']] },
+    { key: 'photo', icon: 'camera', rows: [[t('photo.title'), store.fileOf('profile_photo') ? t('upload.uploaded') : '—']] },
     {
       key: 'identity',
       icon: 'id',
       rows: [
         [t('identity.docType'), idn.idType ? t(`identity.types.${idn.idType}`) : '—'],
         [t('identity.idNumber'), masked(l4(idn.idNumberLast4, idn.idNumber))],
-        [t('identity.expiry'), formatYmd(idn.idExpiry) || '—'],
-        [t('identity.dob'), formatYmd(idn.dateOfBirth) || '—'],
+        [t('identity.expiry'), formatYmd(idn.idExpiration) || '—'],
+        [t('identity.dob'), idn.dateOfBirth ? formatYmd(idn.dateOfBirth) : idn.dateOfBirthSet ? t('review.savedPrivately') : '—'],
         [t('identity.addressTitle'), addr || '—'],
-        [t('identity.photosTitle'), t('review.files', { n: fileCount([idn.frontFileId, idn.backFileId]) })],
+        [t('identity.photosTitle'), t('review.files', { n: fileCount('id_front', 'id_back') })],
       ],
     },
     {
@@ -64,12 +64,12 @@ const cards = computed(() => {
       key: 'work_permit',
       icon: 'briefcase',
       rows:
-        wp.needsPermit === false
+        wp.needsWorkPermit === false
           ? [[t('work_permit.title'), t('review.notApplicable')]]
           : [
               [t('work_permit.type'), wp.permitType ? (wp.permitType === 'other' ? wp.permitTypeOther || t('work_permit.types.other') : t(`work_permit.types.${wp.permitType}`)) : '—'],
-              [t('work_permit.expiry'), formatYmd(wp.permitExpiry) || '—'],
-              [t('work_permit.files'), t('review.files', { n: fileCount(wp.fileIds ?? []) })],
+              [t('work_permit.expiry'), formatYmd(wp.permitExpiration) || '—'],
+              [t('work_permit.files'), t('review.files', { n: fileCount('work_permit') })],
             ],
     },
     {

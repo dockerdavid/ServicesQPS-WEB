@@ -9,7 +9,7 @@ import { t } from '../onboarding.i18n';
  */
 const props = defineProps<{
   id: string;
-  modelValue: string;
+  modelValue?: string | null;
   describedBy?: string;
   invalid?: boolean;
   valid?: boolean;
@@ -32,7 +32,7 @@ const onInput = (e: Event) => {
   <div class="qj-inputwrap">
     <input
       :id="id"
-      :value="modelValue"
+      :value="modelValue ?? ''"
       class="qj-input qj-input--mono"
       :class="{ 'is-valid': valid }"
       :type="visible ? 'text' : 'password'"
