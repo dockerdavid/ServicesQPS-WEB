@@ -3,6 +3,8 @@
         <Icon :class="{ 'mr': sidebarState.isSidebarOpen }"
             :icon="props.icon ? props.icon : 'material-symbols:circle-outline'" />
         <span :class="[sidebarState.isSidebarOpen ? '' : 'none']">{{ label }}</span>
+        <span v-if="props.badge" class="nav-badge" :class="{ 'nav-badge--collapsed': !sidebarState.isSidebarOpen }"
+            :aria-label="`${props.badge} pendientes`">{{ props.badge > 99 ? '99+' : props.badge }}</span>
     </RouterLink>
 </template>
 
@@ -29,6 +31,9 @@ const accentMap: Record<string, string> = {
     'statuses-default': '#0f766e',
     'types-default': '#9333ea',
     'users-default': '#0ea5e9',
+    'registros-default': '#db2777',
+    'legal-documents': '#475569',
+    'training-settings': '#7c3aed',
 };
 
 const accentColor = accentMap[props.route] ?? '#2d6cdf';
@@ -65,6 +70,31 @@ const accentColor = accentMap[props.route] ?? '#2d6cdf';
 
     .none {
         display: none;
+    }
+
+    .nav-badge {
+        margin-left: auto;
+        min-width: 1.35rem;
+        height: 1.35rem;
+        padding: 0 0.4rem;
+        border-radius: 999px;
+        background: #db2777;
+        color: #fff;
+        font-size: 0.72rem;
+        font-weight: 700;
+        line-height: 1.35rem;
+        text-align: center;
+    }
+
+    .nav-badge--collapsed {
+        position: absolute;
+        top: 0.1rem;
+        right: 0.1rem;
+        min-width: 1.05rem;
+        height: 1.05rem;
+        line-height: 1.05rem;
+        font-size: 0.62rem;
+        padding: 0 0.25rem;
     }
 
     .mr {

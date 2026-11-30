@@ -18,6 +18,8 @@ export interface User {
     role:        Role;
     /** Un admin pidió que cree una clave nueva (pendiente). */
     mustChangePassword?: boolean;
+    /** Auto-registro: null = usuario antiguo; training_pending; active. */
+    onboardingStatus?: 'training_pending' | 'active' | null;
 }
 
 export interface Role {

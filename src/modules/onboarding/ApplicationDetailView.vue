@@ -1,0 +1,753 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import {
+    Breadcrumb, Button, Card, Column, DataTable, Message, ProgressBar, Skeleton,
+    Tab, TabList, TabPanel, TabPanels, Tabs, Tag, useToast,
+} from 'primevue';
+import ApplicationStatusTag from './components/ApplicationStatusTag.vue';
+import RevealValue from './components/RevealValue.vue';
+import SecureFileViewer from './components/SecureFileViewer.vue';
+import ApproveDialog from './components/ApproveDialog.vue';
+import RejectDialog from './components/RejectDialog.vue';
+import RequestChangesDialog from './components/RequestChangesDialog.vue';
+import { OnboardingAdminServices, saveBlob } from './onboarding-admin.services';
+import { LegalAdminServices } from './legal-admin.services';
+import { computeChecks, computeDuplicateCheck, type CheckResult } from './onboarding-checks';
+import {
+    FILE_KIND_LABELS, FILE_KIND_ORDER, LANG_LABELS, REVIEW_SLA_HOURS, REVIEWABLE_STEPS, STEP_LABELS,
+    applicantName, formatAge, formatBytes, formatDateTime, isOverSla, progressOf,
+} from './onboarding.constants';
+import { ONBOARDING_MOCK } from './onboarding.flags';
+import type { AdminApplicationDetail, ApplicationFile, AuditEntry, RevealField, StepKey } from './onboarding.types';
+import { useOnboardingRole } from './useOnboardingRole';
+import { useOnboardingBadgeStore } from '../../store/onboarding-badge.store';
+import { getApiErrorMessage } from '../../utils/api-error-message';
+
+const route = useRoute();
+const router = useRouter();
+const toast = useToast();
+const badge = useOnboardingBadgeStore();
+const { isReadOnly, canManage } = useOnboardingRole();
+
+const id = computed(() => String(route.params.id));
+const app = ref<AdminApplicationDetail | null>(null);
+const loading = ref(true);
+const loadError = ref('');
+const actionBusy = ref(false);
+
+const name = computed(() => (app.value ? applicantName(app.value) : ''));
+const contact = computed(() => {
+    const account = app.value?.steps.account?.data ?? {};
+    return { email: app.value?.email ?? account.email ?? '', phone: app.value?.phone ?? account.phone ?? '' };
+});
+
+/* ---------- carga ---------- */
+const load = async () => {
+    loading.value = true;
+    loadError.value = '';
+    try {
+        app.value = await OnboardingAdminServices.getApplication(id.value);
+        runChecks();
+        loadAvatar();
+        if (activeTab.value === 'audit') loadAudit();
+    } catch (e) {
+        loadError.value = getApiErrorMessage(e, 'No se pudo cargar la solicitud.');
+    } finally {
+        loading.value = false;
+    }
+};
+
+onMounted(load);
+watch(id, load);
+
+/* ---------- acciones ---------- */
+const status = computed(() => app.value?.status);
+const canStart = computed(() => status.value === 'submitted');
+const canDecide = computed(() => status.value === 'submitted' || status.value === 'in_review');
+const canReject = computed(() => canDecide.value || status.value === 'needs_changes');
+
+const approveOpen = ref(false);
+const rejectOpen = ref(false);
+const changesOpen = ref(false);
+
+const afterAction = async (pending: boolean, message?: string) => {
+    if (!pending && message) toast.add({ severity: 'success', summary: message, life: 3500 });
+    badge.refresh();
+    await load();
+};
+
+const startReview = async () => {
+    actionBusy.value = true;
+    try {
+        const res = await OnboardingAdminServices.startReview(id.value);
+        await afterAction(res.pending, 'Revisión iniciada');
+    } catch (e) {
+        toast.add({ severity: 'error', summary: 'No se pudo iniciar la revisión', detail: getApiErrorMessage(e), life: 5000 });
+    } finally {
+        actionBusy.value = false;
+    }
+};
+
+/** Pasos con chequeos en rojo: se sugieren al pedir correcciones. */
+const suggestedSteps = computed<StepKey[]>(() => {
+    const map: Record<string, StepKey> = { id_expiry: 'identity', age: 'identity', bank_name: 'banking', w9_name: 'w9', w9_tin: 'w9', permit: 'work_permit' };
+    return [...new Set(checks.value.filter((c) => c.level === 'error' && map[c.key]).map((c) => map[c.key]))];
+});
+
+/* ---------- foto de perfil (cabecera) ---------- */
+const avatarUrl = ref<string | null>(null);
+const loadAvatar = async () => {
+    const photo = app.value?.files.find((f) => f.kind === 'profile_photo');
+    if (!photo || avatarUrl.value) return;
+    try {
+        const blob = await OnboardingAdminServices.getFile(photo.fileId);
+        if (/^image\//.test(blob.type)) avatarUrl.value = URL.createObjectURL(blob);
+    } catch {
+        avatarUrl.value = null;
+    }
+};
+onBeforeUnmount(() => avatarUrl.value && URL.revokeObjectURL(avatarUrl.value));
+
+/* ---------- galería ---------- */
+const galleryFiles = computed<ApplicationFile[]>(() =>
+    [...(app.value?.files ?? [])].sort((a, b) => FILE_KIND_ORDER.indexOf(a.kind) - FILE_KIND_ORDER.indexOf(b.kind)),
+);
+const viewerOpen = ref(false);
+const viewerIndex = ref(0);
+const openFile = (file: ApplicationFile) => {
+    viewerIndex.value = galleryFiles.value.findIndex((f) => f.fileId === file.fileId);
+    viewerOpen.value = true;
+};
+const missingKinds = computed(() => {
+    const has = new Set(galleryFiles.value.map((f) => f.kind));
+    const idType = app.value?.steps.identity?.data?.idType;
+    const permit = app.value?.steps.work_permit?.data?.required;
+    return FILE_KIND_ORDER.filter((k) => {
+        if (has.has(k)) return false;
+        if (k === 'id_back') return idType !== 'passport';
+        if (k === 'work_permit') return Boolean(permit);
+        return k === 'profile_photo' || k === 'id_front';
+    });
+});
+
+/* ---------- documentos firmados ---------- */
+const downloading = ref<string | null>(null);
+const downloadConsent = async () => {
+    const sigId = app.value?.consent.signatureId;
+    if (!sigId) return;
+    downloading.value = 'consent';
+    try {
+        const blob = await LegalAdminServices.getSignaturePdf(sigId);
+        saveBlob(blob, `QPS-LEGAL-001_v${app.value?.consent.version ?? ''}_${name.value.replace(/\s+/g, '_')}.pdf`);
+    } catch (e) {
+        toast.add({ severity: 'error', summary: 'No se pudo descargar', detail: getApiErrorMessage(e), life: 5000 });
+    } finally {
+        downloading.value = null;
+    }
+};
+const downloadW9 = async () => {
+    const docId = app.value?.w9.documentId;
+    if (!docId) return;
+    downloading.value = 'w9';
+    try {
+        const blob = await OnboardingAdminServices.getFile(docId);
+        saveBlob(blob, `W-9_${name.value.replace(/\s+/g, '_')}.pdf`);
+    } catch (e) {
+        toast.add({ severity: 'error', summary: 'No se pudo descargar', detail: getApiErrorMessage(e), life: 5000 });
+    } finally {
+        downloading.value = null;
+    }
+};
+
+/* ---------- chequeos automáticos ---------- */
+const checks = ref<CheckResult[]>([]);
+const dupCheck = ref<CheckResult | null>(null);
+const runChecks = async () => {
+    if (!app.value) return;
+    checks.value = computeChecks(app.value);
+    dupCheck.value = { key: 'duplicates', label: 'Teléfono / email ya registrados', level: 'info', detail: 'Buscando…' };
+    try {
+        dupCheck.value = await computeDuplicateCheck(app.value, OnboardingAdminServices.findUsersMatching);
+    } catch {
+        dupCheck.value = { key: 'duplicates', label: 'Teléfono / email ya registrados', level: 'info', detail: 'No se pudo consultar.' };
+    }
+};
+const allChecks = computed(() => (dupCheck.value ? [...checks.value, dupCheck.value] : checks.value));
+const checkSummary = computed(() => ({
+    error: allChecks.value.filter((c) => c.level === 'error').length,
+    warn: allChecks.value.filter((c) => c.level === 'warn').length,
+}));
+const CHECK_ICON: Record<string, string> = { ok: 'pi pi-check-circle', warn: 'pi pi-exclamation-triangle', error: 'pi pi-times-circle', info: 'pi pi-info-circle' };
+
+/* ---------- datos por paso ---------- */
+const DATA_STEPS: StepKey[] = ['account', 'identity', 'ssn', 'work_permit', 'banking', 'w9'];
+
+const FIELD_LABELS: Record<string, string> = {
+    firstName: 'Nombre(s)', lastName: 'Apellido(s)', email: 'Email', phone: 'Teléfono', phoneVerified: 'Teléfono verificado',
+    idType: 'Tipo de ID', issuingState: 'Estado emisor', issuingCountry: 'País emisor', expirationDate: 'Vencimiento',
+    dateOfBirth: 'Fecha de nacimiento', address: 'Dirección',
+    taxIdType: 'Tipo', required: '¿Requiere permiso?', type: 'Tipo de permiso', numberLast4: 'Número',
+    bankName: 'Banco', accountHolderName: 'Titular (como aparece en la cuenta)', accountType: 'Tipo de cuenta',
+    name: 'Línea 1 · Nombre', businessName: 'Línea 2 · Negocio', taxClassification: 'Clasificación fiscal',
+    exemptPayeeCode: 'Código de exención', fatcaCode: 'Código FATCA', cityStateZip: 'Ciudad, estado, ZIP',
+    tinType: 'Tipo de TIN', tinLast4: 'TIN', signedAt: 'Firmado',
+};
+
+const VALUE_LABELS: Record<string, string> = {
+    driver_license: 'Licencia de conducir', state_id: 'State ID', passport: 'Pasaporte',
+    ssn: 'SSN', itin: 'ITIN', ein: 'EIN', checking: 'Checking', savings: 'Savings',
+    individual: 'Individual / sole proprietor', EAD: 'EAD',
+};
+
+/** Campos que se pintan aparte (enmascarados con "Revelar") o que no aportan. */
+const HIDDEN_FIELDS = new Set(['idNumberLast4', 'ssnLast4', 'routingLast4', 'accountLast4', 'fileId', 'frontFileId', 'backFileId', 'cardFileId', 'proofFileId', 'fileIds', 'legalDocumentId']);
+
+const formatValue = (key: string, value: any): string => {
+    if (value === null || value === undefined || value === '') return '—';
+    if (typeof value === 'boolean') return value ? 'Sí' : 'No';
+    if (key === 'address' && typeof value === 'object') {
+        return [value.street, value.apt && `Apt ${value.apt}`, value.city, value.state, value.zip].filter(Boolean).join(', ');
+    }
+    if (key === 'signedAt') return formatDateTime(value);
+    if (key === 'tinType' || key === 'taxIdType') return VALUE_LABELS[value] ?? String(value).toUpperCase();
+    if (key === 'tinLast4' || key === 'numberLast4') return `••••${value}`;
+    if (typeof value === 'object') return JSON.stringify(value);
+    return VALUE_LABELS[value] ?? String(value);
+};
+
+const stepFields = (step: StepKey) =>
+    Object.entries(app.value?.steps[step]?.data ?? {})
+        .filter(([key]) => !HIDDEN_FIELDS.has(key))
+        .map(([key, value]) => ({ key, label: FIELD_LABELS[key] ?? key, value: formatValue(key, value) }));
+
+interface Sensitive { field: RevealField; label: string; masked: string }
+const sensitiveFields = (step: StepKey): Sensitive[] => {
+    const d = app.value?.steps[step]?.data ?? {};
+    const out: Sensitive[] = [];
+    if (step === 'identity' && d.idNumberLast4) out.push({ field: 'idNumber', label: 'Número de ID', masked: `••••••${d.idNumberLast4}` });
+    if (step === 'ssn' && (d.ssnLast4 || d.tinLast4)) {
+        const t = String(d.taxIdType ?? 'ssn').toUpperCase();
+        out.push({ field: 'ssn', label: t, masked: t === 'EIN' ? `••-•••${d.ssnLast4 ?? d.tinLast4}` : `•••-••-${d.ssnLast4 ?? d.tinLast4}` });
+    }
+    if (step === 'banking') {
+        if (d.routingLast4) out.push({ field: 'routingNumber', label: 'Número de ruta (routing)', masked: `•••••${d.routingLast4}` });
+        if (d.accountLast4) out.push({ field: 'accountNumber', label: 'Número de cuenta', masked: `••••••${d.accountLast4}` });
+    }
+    return out;
+};
+
+const changeNote = (step: StepKey) => app.value?.changeRequests?.find((c) => c.step === step)?.note;
+const stepState = (step: StepKey) => {
+    const s = app.value?.steps[step];
+    if (step === 'work_permit' && s?.data?.required === false) return 'na';
+    return s?.complete ? 'done' : 'pending';
+};
+const stepFiles = (step: StepKey) => {
+    const kinds: Record<string, string[]> = { photo: ['profile_photo'], identity: ['id_front', 'id_back'], ssn: ['ssn_card'], work_permit: ['work_permit'], banking: ['bank_proof'] };
+    return galleryFiles.value.filter((f) => (kinds[step] ?? []).includes(f.kind));
+};
+
+const scrollToStep = (step: StepKey) => {
+    document.getElementById(`step-${step}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+
+/* ---------- audit ---------- */
+const activeTab = ref<'review' | 'audit'>('review');
+const audit = ref<AuditEntry[]>([]);
+const auditLoading = ref(false);
+const loadAudit = async () => {
+    auditLoading.value = true;
+    try {
+        audit.value = await OnboardingAdminServices.getAudit(id.value);
+    } catch {
+        audit.value = [];
+    } finally {
+        auditLoading.value = false;
+    }
+};
+watch(activeTab, (tab) => tab === 'audit' && loadAudit());
+
+const AUDIT_LABELS: Record<string, string> = {
+    created: 'Solicitud creada', submitted: 'Enviada por el aspirante', resubmitted: 'Reenviada', start_review: 'Revisión iniciada',
+    approve: 'Aprobada', reject: 'Rechazada', request_changes: 'Correcciones pedidas', reveal: 'Dato sensible revelado',
+    file_view: 'Archivo visto/descargado', withdraw: 'Retirada', purge: 'Datos purgados', consent_signed: 'Consentimiento firmado', w9_signed: 'W-9 firmado',
+};
+const auditDetail = (e: AuditEntry) => {
+    const parts: string[] = [];
+    if (e.field) parts.push(`campo: ${e.field}`);
+    if (e.reason) parts.push(`motivo: ${e.reason}`);
+    if (e.details) parts.push(typeof e.details === 'string' ? e.details : Object.entries(e.details).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v ?? '—'}`).join(' · '));
+    return parts.join(' · ') || '—';
+};
+
+const breadcrumb = computed(() => [
+    { label: 'Registros', route: { name: 'registros-default' } },
+    { label: name.value || 'Detalle' },
+]);
+</script>
+
+<template>
+    <div class="py-6 flex flex-col gap-3">
+        <Breadcrumb :model="breadcrumb">
+            <template #item="{ item }">
+                <router-link v-if="item.route" :to="item.route" class="text-[var(--ink-700)] hover:underline">{{ item.label }}</router-link>
+                <span v-else>{{ item.label }}</span>
+            </template>
+        </Breadcrumb>
+        <Message v-if="ONBOARDING_MOCK" severity="warn" size="small">Modo simulado: datos de prueba.</Message>
+    </div>
+
+    <div v-if="loading && !app" class="flex flex-col gap-3">
+        <Skeleton height="7rem" />
+        <Skeleton height="20rem" />
+    </div>
+
+    <Message v-else-if="loadError" severity="error">
+        {{ loadError }}
+        <Button label="Volver al listado" text size="small" @click="router.push({ name: 'registros-default' })" />
+    </Message>
+
+    <template v-else-if="app">
+        <!-- Cabecera -->
+        <Card class="mb-4">
+            <template #content>
+                <div class="detail-head">
+                    <div class="head-main">
+                        <button type="button" class="avatar" :aria-label="`Ver foto de perfil de ${name}`"
+                            @click="galleryFiles.find((f) => f.kind === 'profile_photo') && openFile(galleryFiles.find((f) => f.kind === 'profile_photo')!)">
+                            <img v-if="avatarUrl" :src="avatarUrl" alt="" />
+                            <span v-else>{{ name.split(' ').map((p) => p[0]).slice(0, 2).join('') }}</span>
+                        </button>
+                        <div class="min-w-0">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <h1 class="text-2xl font-semibold m-0 page-title">{{ name }}</h1>
+                                <ApplicationStatusTag :status="app.status" />
+                                <Tag :value="LANG_LABELS[app.language] ?? app.language" severity="secondary" />
+                            </div>
+                            <div class="text-sm text-gray-600 mt-1 flex flex-wrap gap-x-4 gap-y-1">
+                                <span><i class="pi pi-phone text-xs" /> {{ contact.phone || '—' }}</span>
+                                <span><i class="pi pi-envelope text-xs" /> {{ contact.email || '—' }}</span>
+                                <span>Enviada: {{ formatDateTime(app.submittedAt) }}</span>
+                                <span v-if="app.submittedAt" :class="{ 'sla-late': isOverSla(app.status, app.submittedAt) }">
+                                    Espera: {{ formatAge(app.submittedAt) }}
+                                    <template v-if="isOverSla(app.status, app.submittedAt)">(pasó el SLA de {{ REVIEW_SLA_HOURS }} h)</template>
+                                </span>
+                            </div>
+                            <div class="flex items-center gap-2 mt-2">
+                                <ProgressBar :value="progressOf(app)" :show-value="false" style="height: 6px; width: 10rem" />
+                                <span class="text-xs text-gray-500">{{ progressOf(app) }}% completo</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div v-if="canManage" class="actions">
+                        <Button v-if="canStart" label="Iniciar revisión" icon="pi pi-play" :loading="actionBusy" @click="startReview" />
+                        <Button v-if="canDecide" label="Pedir correcciones" icon="pi pi-replay" severity="contrast" outlined @click="changesOpen = true" />
+                        <Button v-if="canReject" label="Rechazar" icon="pi pi-times" severity="danger" outlined @click="rejectOpen = true" />
+                        <Button v-if="canDecide" label="Aprobar" icon="pi pi-check" severity="success" @click="approveOpen = true" />
+                    </div>
+                    <Message v-else-if="isReadOnly" severity="info" size="small" class="self-start">Solo lectura</Message>
+                </div>
+
+                <Message v-if="app.status === 'needs_changes' && app.changeRequests.length" severity="warn" class="mt-4">
+                    <b>Esperando correcciones del aspirante:</b>
+                    <ul class="m-0 mt-1 pl-5">
+                        <li v-for="cr in app.changeRequests" :key="cr.step"><b>{{ STEP_LABELS[cr.step] }}:</b> {{ cr.note }}</li>
+                    </ul>
+                </Message>
+                <Message v-if="app.status === 'rejected'" severity="error" class="mt-4">
+                    <b>Rechazada</b> el {{ formatDateTime(app.decidedAt) }}. Motivo: {{ app.rejectionReason || '—' }}
+                </Message>
+                <Message v-if="app.status === 'approved'" severity="success" class="mt-4">
+                    Aprobada el {{ formatDateTime(app.decidedAt) }}.
+                    <router-link v-if="app.userId" :to="{ name: 'users-edit', params: { id: app.userId } }" class="underline font-semibold">Ver usuario creado</router-link>
+                </Message>
+                <Message v-if="checkSummary.error > 0 && canDecide" severity="error" size="small" class="mt-4">
+                    Hay {{ checkSummary.error }} chequeo(s) automático(s) en rojo. Revísalos antes de aprobar.
+                </Message>
+            </template>
+        </Card>
+
+        <Tabs v-model:value="activeTab">
+            <TabList>
+                <Tab value="review"><i class="pi pi-list-check mr-2" />Revisión</Tab>
+                <Tab value="audit"><i class="pi pi-history mr-2" />Audit log</Tab>
+            </TabList>
+            <TabPanels class="!px-0">
+                <TabPanel value="review">
+                    <div class="review-grid">
+                        <!-- Columna principal -->
+                        <div class="flex flex-col gap-4 min-w-0">
+                            <!-- Galería -->
+                            <section id="step-photo" class="panel">
+                                <h2 class="panel__title"><i class="pi pi-images" /> Documentos subidos</h2>
+                                <div class="gallery">
+                                    <button v-for="file in galleryFiles" :key="file.fileId" type="button" class="doc" @click="openFile(file)">
+                                        <i :class="file.mime === 'application/pdf' ? 'pi pi-file-pdf doc__icon doc__icon--pdf' : 'pi pi-image doc__icon'" />
+                                        <span class="doc__label">{{ FILE_KIND_LABELS[file.kind] }}</span>
+                                        <span class="doc__meta">{{ file.mime === 'application/pdf' ? 'PDF · solo descarga' : 'Imagen' }} · {{ formatBytes(file.size) }}</span>
+                                    </button>
+                                    <div v-for="kind in missingKinds" :key="kind" class="doc doc--missing">
+                                        <i class="pi pi-ban doc__icon" />
+                                        <span class="doc__label">{{ FILE_KIND_LABELS[kind] }}</span>
+                                        <span class="doc__meta">Falta</span>
+                                    </div>
+                                </div>
+                                <p class="text-xs text-gray-500 mt-2 mb-0">Cada vista o descarga queda en el audit log.</p>
+                            </section>
+
+                            <!-- Datos por paso -->
+                            <section v-for="step in DATA_STEPS" :id="`step-${step}`" :key="step" class="panel"
+                                :class="{ 'panel--flag': changeNote(step) }">
+                                <h2 class="panel__title">
+                                    <i :class="stepState(step) === 'done' ? 'pi pi-check-circle text-green-600' : stepState(step) === 'na' ? 'pi pi-minus-circle text-gray-400' : 'pi pi-circle text-gray-400'" />
+                                    {{ STEP_LABELS[step] }}
+                                    <Tag v-if="stepState(step) === 'na'" value="No aplica" severity="secondary" class="ml-2" />
+                                    <Tag v-else-if="stepState(step) === 'pending'" value="Incompleto" severity="warn" class="ml-2" />
+                                </h2>
+                                <Message v-if="changeNote(step)" severity="warn" size="small" class="mb-3">Corrección pedida: {{ changeNote(step) }}</Message>
+                                <dl v-if="stepFields(step).length || sensitiveFields(step).length" class="fields">
+                                    <template v-for="f in sensitiveFields(step)" :key="f.field">
+                                        <dt>{{ f.label }}</dt>
+                                        <dd>
+                                            <RevealValue :application-id="app.id" :field="f.field" :label="f.label" :masked="f.masked" :can-reveal="canManage" />
+                                        </dd>
+                                    </template>
+                                    <template v-for="f in stepFields(step)" :key="f.key">
+                                        <dt>{{ f.label }}</dt>
+                                        <dd>{{ f.value }}</dd>
+                                    </template>
+                                </dl>
+                                <p v-else class="text-sm text-gray-500 m-0">Sin datos todavía.</p>
+                                <div v-if="stepFiles(step).length" class="flex flex-wrap gap-2 mt-3">
+                                    <Button v-for="file in stepFiles(step)" :key="file.fileId" :label="FILE_KIND_LABELS[file.kind]"
+                                        :icon="file.mime === 'application/pdf' ? 'pi pi-file-pdf' : 'pi pi-image'" size="small" severity="secondary" outlined
+                                        @click="openFile(file)" />
+                                </div>
+                            </section>
+                        </div>
+
+                        <!-- Lateral -->
+                        <aside class="flex flex-col gap-4 aside">
+                            <section class="panel">
+                                <h2 class="panel__title"><i class="pi pi-list-check" /> Pasos</h2>
+                                <ul class="checklist">
+                                    <li v-for="step in REVIEWABLE_STEPS" :key="step">
+                                        <button type="button" @click="scrollToStep(step)">
+                                            <i :class="{
+                                                'pi pi-check-circle text-green-600': stepState(step) === 'done',
+                                                'pi pi-minus-circle text-gray-400': stepState(step) === 'na',
+                                                'pi pi-circle text-gray-400': stepState(step) === 'pending',
+                                            }" />
+                                            <span>{{ STEP_LABELS[step] }}</span>
+                                            <i v-if="changeNote(step)" class="pi pi-flag-fill text-amber-500 ml-auto" v-tooltip.left="changeNote(step)" />
+                                        </button>
+                                    </li>
+                                </ul>
+                            </section>
+
+                            <section class="panel">
+                                <h2 class="panel__title">
+                                    <i class="pi pi-shield" /> Chequeos automáticos
+                                    <Tag v-if="checkSummary.error" :value="`${checkSummary.error}`" severity="danger" class="ml-auto" />
+                                    <Tag v-if="checkSummary.warn" :value="`${checkSummary.warn}`" severity="warn" :class="checkSummary.error ? '' : 'ml-auto'" />
+                                </h2>
+                                <ul class="checks">
+                                    <li v-for="c in allChecks" :key="c.key" :class="`check--${c.level}`">
+                                        <i :class="CHECK_ICON[c.level]" />
+                                        <div>
+                                            <div class="font-medium text-sm">{{ c.label }}</div>
+                                            <div class="text-xs text-gray-600">{{ c.detail }}</div>
+                                        </div>
+                                    </li>
+                                </ul>
+                                <p class="text-xs text-gray-500 mt-2 mb-0">Calculados en el navegador con los datos de la solicitud. No reemplazan la revisión visual.</p>
+                            </section>
+
+                            <section id="step-consent" class="panel">
+                                <h2 class="panel__title"><i class="pi pi-file-check" /> Documentos firmados</h2>
+                                <div class="signed">
+                                    <div>
+                                        <div class="font-medium text-sm">Consentimiento QPS-LEGAL-001</div>
+                                        <div class="text-xs text-gray-500">
+                                            <template v-if="app.consent.signed">v{{ app.consent.version }} · {{ formatDateTime(app.consent.signedAt) }} · {{ app.steps.consent?.data?.method === 'typed' ? 'escrita' : 'dibujada' }}</template>
+                                            <template v-else>Sin firmar</template>
+                                        </div>
+                                    </div>
+                                    <Button icon="pi pi-download" text rounded :disabled="!app.consent.signatureId" :loading="downloading === 'consent'"
+                                        aria-label="Descargar consentimiento" v-tooltip.left="'Descargar PDF'" @click="downloadConsent" />
+                                </div>
+                                <div class="signed">
+                                    <div>
+                                        <div class="font-medium text-sm">Formulario W-9</div>
+                                        <div class="text-xs text-gray-500">
+                                            <template v-if="app.w9.signed">Firmado {{ formatDateTime(app.w9.signedAt ?? app.steps.w9?.data?.signedAt) }}</template>
+                                            <template v-else>Sin firmar</template>
+                                        </div>
+                                    </div>
+                                    <Button icon="pi pi-download" text rounded :disabled="!app.w9.documentId" :loading="downloading === 'w9'"
+                                        aria-label="Descargar W-9" v-tooltip.left="'Descargar PDF'" @click="downloadW9" />
+                                </div>
+                            </section>
+                        </aside>
+                    </div>
+                </TabPanel>
+
+                <TabPanel value="audit">
+                    <DataTable :value="audit" :loading="auditLoading" size="small" striped-rows scrollable>
+                        <template #empty>Sin registros.</template>
+                        <Column header="Fecha" style="min-width: 11rem">
+                            <template #body="{ data }">{{ formatDateTime(data.createdAt) }}</template>
+                        </Column>
+                        <Column header="Quién" style="min-width: 10rem">
+                            <template #body="{ data }">{{ data.actorName ?? data.actorUserId ?? '—' }}</template>
+                        </Column>
+                        <Column header="Acción" style="min-width: 12rem">
+                            <template #body="{ data }">
+                                <span :class="{ 'font-semibold text-amber-700': data.action === 'reveal' }">{{ AUDIT_LABELS[data.action] ?? data.action }}</span>
+                            </template>
+                        </Column>
+                        <Column header="Detalle" style="min-width: 14rem">
+                            <template #body="{ data }"><span class="text-sm">{{ auditDetail(data) }}</span></template>
+                        </Column>
+                        <Column header="IP" style="width: 9rem">
+                            <template #body="{ data }"><code class="text-xs">{{ data.ip ?? '—' }}</code></template>
+                        </Column>
+                    </DataTable>
+                </TabPanel>
+            </TabPanels>
+        </Tabs>
+
+        <SecureFileViewer v-model:visible="viewerOpen" v-model:index="viewerIndex" :files="galleryFiles" :applicant-name="name" />
+        <ApproveDialog v-model:visible="approveOpen" :application-id="app.id" :default-username="contact.email"
+            :applicant-name="name" :phone="contact.phone" @approved="afterAction(false)" @pending="afterAction(true)" />
+        <RejectDialog v-model:visible="rejectOpen" :application-id="app.id" :applicant-name="name"
+            @done="(pending) => afterAction(pending, 'Solicitud rechazada')" />
+        <RequestChangesDialog v-model:visible="changesOpen" :application-id="app.id" :initial="app.changeRequests"
+            :suggested="suggestedSteps" @done="(pending) => afterAction(pending, 'Correcciones enviadas al aspirante')" />
+    </template>
+</template>
+
+<style scoped lang="scss">
+.page-title {
+    font-family: "Space Grotesk", "IBM Plex Sans", sans-serif;
+}
+
+.detail-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.head-main {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    min-width: 0;
+
+    @media (max-width: 640px) {
+        align-items: flex-start;
+        gap: 0.75rem;
+
+        .avatar { width: 3.25rem; height: 3.25rem; font-size: 1rem; }
+    }
+}
+
+.avatar {
+    flex: none;
+    width: 4.5rem;
+    height: 4.5rem;
+    border-radius: 999px;
+    overflow: hidden;
+    border: 3px solid #fff;
+    box-shadow: 0 0 0 1px #d0d5dd;
+    background: #f2f4f7;
+    color: #475467;
+    font-weight: 700;
+    font-size: 1.3rem;
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+
+    img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+    }
+}
+
+.actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.5rem;
+}
+
+.sla-late {
+    color: #b42318;
+    font-weight: 700;
+}
+
+.review-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+
+    @media (min-width: 1100px) {
+        grid-template-columns: minmax(0, 1fr) 22rem;
+
+        .aside {
+            position: sticky;
+            top: 1rem;
+            align-self: start;
+        }
+    }
+}
+
+.panel {
+    background: #fff;
+    border: 1px solid #eaecf0;
+    border-radius: 14px;
+    padding: 1rem 1.1rem;
+    scroll-margin-top: 1rem;
+
+    &--flag {
+        border-color: #fdb022;
+    }
+}
+
+.panel__title {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0 0 0.75rem;
+    font-size: 1rem;
+    font-weight: 600;
+}
+
+.gallery {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr));
+    gap: 0.6rem;
+}
+
+.doc {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+    padding: 0.8rem;
+    border: 1px solid #eaecf0;
+    border-radius: 12px;
+    background: #f9fafb;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color 0.15s ease, background-color 0.15s ease;
+
+    &:hover:not(.doc--missing) {
+        border-color: #2563eb;
+        background: #eff4ff;
+    }
+
+    &--missing {
+        cursor: default;
+        border-style: dashed;
+        background: #fff;
+        color: #98a2b3;
+    }
+}
+
+.doc__icon {
+    font-size: 1.4rem;
+    color: #2563eb;
+
+    &--pdf { color: #b42318; }
+}
+
+.doc--missing .doc__icon { color: #d0d5dd; }
+.doc__label { font-weight: 600; font-size: 0.9rem; }
+.doc__meta { font-size: 0.72rem; color: #667085; }
+
+.fields {
+    display: grid;
+    grid-template-columns: minmax(9rem, 14rem) minmax(0, 1fr);
+    gap: 0.45rem 1rem;
+    margin: 0;
+
+    dt {
+        color: #667085;
+        font-size: 0.85rem;
+    }
+
+    dd {
+        margin: 0;
+        font-size: 0.92rem;
+        word-break: break-word;
+    }
+
+    @media (max-width: 640px) {
+        grid-template-columns: 1fr;
+
+        dd { margin-bottom: 0.4rem; }
+    }
+}
+
+.checklist {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+
+    button {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+        width: 100%;
+        padding: 0.4rem 0.3rem;
+        border-radius: 8px;
+        background: none;
+        border: 0;
+        text-align: left;
+        cursor: pointer;
+        font-size: 0.9rem;
+
+        &:hover:not(:disabled) { background: #f2f4f7; }
+        &:disabled { cursor: default; }
+    }
+}
+
+.checks {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+
+    li {
+        display: flex;
+        gap: 0.6rem;
+        padding: 0.5rem 0.6rem;
+        border-radius: 10px;
+        background: #f9fafb;
+
+        > i { margin-top: 0.15rem; }
+    }
+
+    .check--ok > i { color: #079455; }
+    .check--warn { background: #fffaeb; > i { color: #dc6803; } }
+    .check--error { background: #fef3f2; > i { color: #d92d20; } }
+    .check--info > i { color: #667085; }
+}
+
+.signed {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5rem 0;
+
+    & + & { border-top: 1px solid #f2f4f7; }
+}
+</style>
