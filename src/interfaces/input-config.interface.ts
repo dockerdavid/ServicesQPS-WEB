@@ -21,4 +21,6 @@ export interface InputConfig {
     isNotNeccesary?:boolean;
     placeholder?: string;
     defaultValue?: string | boolean | number | null;
+    /** Límite de caracteres (input/textarea): muestra contador "n / max". */
+    maxLength?: number;
 }

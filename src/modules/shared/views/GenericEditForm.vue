@@ -174,7 +174,7 @@ onMounted(async () => {
     <template #inputs>
       <MyInputGroup v-for="input in inputs" :key="input.inputId" v-model="entityData[input.inputId]"
         :required="input.required" :label="input.label" :inputId="input.inputId" :input-type="input.inputType"
-        :options="input.options" :input-numeric-mode="input.inputNumericMode" :time-only="input.timeOnly"
+        :options="input.options" :input-numeric-mode="input.inputNumericMode" :time-only="input.timeOnly" :max-length="input.maxLength"
         :hour-format="input.hourFormat" :is-form-submitted="isFormSubmitted" />
 
       <slot name="additional-fields"></slot>
