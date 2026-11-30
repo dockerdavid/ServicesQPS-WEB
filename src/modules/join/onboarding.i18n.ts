@@ -148,6 +148,7 @@ const en = {
     signatureTitle: 'Your signature',
     sign: 'Sign and continue',
     confirmTitle: 'Sign this agreement?',
+    signsEnglish: 'You sign the official English version of this agreement.',
     confirmBody:
       'You are signing {code} version {version} in English. Your signature, the date and time, and your device information will be recorded. You will get a signed copy.',
     confirmBodyEs:
@@ -293,6 +294,7 @@ const en = {
     accountType: 'Account type',
     types: { checking: 'Checking', savings: 'Savings' },
     proof: 'Voided check or bank letter',
+    proofHint: 'Not required. If you don\'t have one, you can continue without it.',
     savedRouting: 'Saved routing: ending in {l4}.',
     savedAccount: 'Saved account: ending in {l4}. Type it again only to change it.',
   },
@@ -577,8 +579,10 @@ const es: Dict = {
     signatureTitle: 'Tu firma',
     sign: 'Firmar y continuar',
     confirmTitle: '¿Firmar este acuerdo?',
+    signsEnglish:
+      'Puedes leer el acuerdo en español, pero firmarás su versión oficial en inglés, que tiene el mismo contenido y prevalece en caso de diferencias (cláusula 16).',
     confirmBody:
-      'Vas a firmar {code} versión {version} en inglés. Se registrarán tu firma, la fecha y hora y los datos de tu dispositivo. Recibirás una copia firmada.',
+      'Vas a firmar {code} versión {version} en su versión oficial en inglés. Se registrarán tu firma, la fecha y hora y los datos de tu dispositivo. Recibirás una copia firmada.',
     confirmBodyEs:
       'Vas a firmar {code} versión {version} en español. Se registrarán tu firma, la fecha y hora y los datos de tu dispositivo. Recibirás una copia firmada.',
     signedTitle: 'Acuerdo firmado',
@@ -722,6 +726,7 @@ const es: Dict = {
     accountType: 'Tipo de cuenta',
     types: { checking: 'Corriente (checking)', savings: 'Ahorros (savings)' },
     proof: 'Cheque anulado o carta del banco',
+    proofHint: 'No es obligatorio. Si no lo tienes, puedes continuar sin subirlo.',
     savedRouting: 'Routing guardado: termina en {l4}.',
     savedAccount: 'Cuenta guardada: termina en {l4}. Escríbela de nuevo solo para cambiarla.',
   },

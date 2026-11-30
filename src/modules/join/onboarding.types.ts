@@ -90,6 +90,8 @@ export interface ConsentPayload {
   consents: { read: true; authorize: true; esign: true };
   signature: SignaturePayload;
   fullName: string;
+  /** Idioma en que se leyó (se firma siempre la versión en inglés). */
+  readingLanguage?: 'en' | 'es';
 }
 
 /** Documento firmado (GET /onboarding/me/documents). El W-9 es la fila con code 'W9'. */

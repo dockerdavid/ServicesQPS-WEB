@@ -42,6 +42,8 @@ const confirmOpen = ref(false);
 const signing = ref(false);
 const signError = ref<string | null>(null);
 const signedAt = ref<string | null>(store.app?.consent.signedAt ?? null);
+/** Versión en inglés: la que se firma. */
+const signDoc = ref<typeof doc.value>(null);
 
 const signed = computed(() => !!store.app?.consent.signed);
 
@@ -51,8 +53,14 @@ const loadDoc = async () => {
   reachedEnd.value = false;
   readPct.value = 0;
   try {
-    const d = await OnboardingServices.getActiveLegal(LEGAL_CODE, lang.value);
+    // Se LEE en el idioma elegido, pero se FIRMA siempre la versión en inglés
+    // (la oficial, cláusula 16). La API rechaza firmar la versión en español.
+    const [d, en] = await Promise.all([
+      OnboardingServices.getActiveLegal(LEGAL_CODE, lang.value),
+      lang.value === 'en' ? Promise.resolve(null) : OnboardingServices.getActiveLegal(LEGAL_CODE, 'en'),
+    ]);
     doc.value = d;
+    signDoc.value = en ?? d;
     html.value = sanitizeLegalHtml(d.html);
   } catch (e) {
     const info = classifyError(e);
@@ -128,12 +136,13 @@ const onNext = () => {
 };
 
 const sign = async () => {
-  if (signing.value || !doc.value || !signature.value) return;
+  if (signing.value || !doc.value || !signDoc.value || !signature.value) return;
   signing.value = true;
   signError.value = null;
   try {
     const res = await OnboardingServices.signConsent({
-      legalDocumentId: doc.value.id,
+      legalDocumentId: signDoc.value.id,
+      readingLanguage: lang.value === 'es' ? 'es' : 'en',
       consents: { read: true, authorize: true, esign: true },
       signature: signature.value,
       fullName: fullName.value.trim().replace(/\s+/g, ' '),
@@ -142,7 +151,7 @@ const sign = async () => {
     confirmOpen.value = false;
     store.blocking.consentRequired = false;
     await store.refresh();
-    if (store.app && !store.app.consent.signed) store.app.consent = { signed: true, signatureId: res.signatureId, signedAt: res.signedAt, version: doc.value.version };
+    if (store.app && !store.app.consent.signed) store.app.consent = { signed: true, signatureId: res.signatureId, signedAt: res.signedAt, version: signDoc.value.version };
   } catch (e) {
     const info = classifyError(e);
     signError.value = info.kind === 'network' ? t('errors.network') : info.kind === 'rate_limited' ? t('errors.rateLimited', { s: info.retryAfterSec ?? 60 }) : t('errors.generic');
@@ -154,7 +163,7 @@ const sign = async () => {
 
 const confirmText = computed(() => {
   const p = { code: doc.value?.code ?? LEGAL_CODE, version: doc.value?.version ?? '1.0' };
-  return (doc.value?.language ?? lang.value) === 'es' ? t('consent.confirmBodyEs', p) : t('consent.confirmBody', p);
+  return t('consent.confirmBody', p);
 });
 </script>
 
@@ -231,6 +240,7 @@ const confirmText = computed(() => {
       <!-- firma -->
       <section class="qj-section">
         <h2 class="qj-section__title">{{ t('consent.signatureTitle') }}</h2>
+        <p v-if="lang === 'es'" class="qj-muted qj-small" style="margin: 0 0 10px">{{ t('consent.signsEnglish') }}</p>
         <div class="qj-fields">
           <QField id="consent-fullName" :label="t('consent.fullName')" :error="showErrors && !nameOk ? t('errors.required') : null" v-slot="{ describedBy }">
             <input id="consent-fullName" v-model="fullName" class="qj-input" autocomplete="name" maxlength="120" :aria-describedby="describedBy" :aria-invalid="(showErrors && !nameOk) || undefined" />
