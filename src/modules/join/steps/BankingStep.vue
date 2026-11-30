@@ -108,6 +108,7 @@ const accountOk = computed(() => isValidAccount(d.value.accountNumber ?? '') && 
 
       <section class="qj-section" style="margin-top: 4px">
         <h2 class="qj-section__title">{{ t('banking.proof') }} <span class="qj-muted qj-small" style="font-weight: 400">({{ t('common.optional') }})</span></h2>
+        <p class="qj-muted qj-small" style="margin: 0 0 8px">{{ t('banking.proofHint') }}</p>
         <div style="max-width: 360px">
           <ImageUpload id="banking-proof" kind="bank_proof" allow-pdf :label="t('banking.proof')" />
         </div>
