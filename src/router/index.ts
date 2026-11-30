@@ -267,6 +267,34 @@ const router = createRouter({
           props: { mode: 'mine' },
         },
         {
+          // Auto-registro de cleaners: solicitudes, detalle y revisión.
+          path: 'registros',
+          name: 'registros',
+          component: () => import('../modules/onboarding/RegistrosView.vue'),
+          children: [
+            {
+              path: '',
+              name: 'registros-default',
+              component: () => import('../modules/onboarding/ApplicationsListView.vue'),
+            },
+            {
+              path: ':id',
+              name: 'registros-edit',
+              component: () => import('../modules/onboarding/ApplicationDetailView.vue'),
+            },
+          ],
+        },
+        {
+          path: 'legal-documents',
+          name: 'legal-documents',
+          component: () => import('../modules/onboarding/LegalDocumentsView.vue'),
+        },
+        {
+          path: 'training-settings',
+          name: 'training-settings',
+          component: () => import('../modules/onboarding/TrainingSettingsView.vue'),
+        },
+        {
           path: 'kds-admin',
           name: 'kds-admin',
           component: () => import('../modules/kds/KdsAdminView.vue'),
