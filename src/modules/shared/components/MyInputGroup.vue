@@ -5,7 +5,7 @@
         </label>
         <IconField>
             <InputText :aria-required="true" :placeholder="props.placeholder" v-if="props.inputType === 'input'"
-                v-model="modelValue" :required="props.required" :id="props.inputId" />
+                v-model="modelValue" :maxlength="props.maxLength" :required="props.required" :id="props.inputId" />
 
             <Password :placeholder="props.placeholder" v-if="props.inputType === 'password'"
                 v-model="modelValue" :required="props.required" :id="props.inputId" :feedback="false" toggleMask
@@ -27,7 +27,8 @@
 
             <Textarea :placeholder="props.placeholder" v-if="props.inputType === 'textarea'"
                 v-model="modelValue" :required="props.required" :aria-required="props.required" :id="props.inputId"
-                :rows="props.rows" :auto-resize="props.autoResize" :max-height="props.maxHeight" class="w-full" />
+                :rows="props.rows" :auto-resize="props.autoResize" :max-height="props.maxHeight" class="w-full"
+                :maxlength="props.maxLength" />
 
             <MultiSelect v-if="props.inputType === 'multiselect'" v-model="selectValue" :options="props.options ?? []"
                 optionLabel="label" optionValue="value" :placeholder="props.placeholder" :filter="true"
@@ -42,6 +43,8 @@
             <InputIcon :placeholder="props.placeholder" v-if="props.inputType !== 'select' && props.icon"
                 :class="`pi pi-${props.icon}`" />
         </IconField>
+        <small v-if="props.maxLength && (props.inputType === 'input' || props.inputType === 'textarea')"
+            class="block text-right text-gray-500">{{ String(modelValue ?? '').length }} / {{ props.maxLength }}</small>
         <small v-if="props.required && props.isFormSubmitted && !hasValue" class="text-red-500">Field required</small>
     </fieldset>
 </template>
@@ -66,6 +69,7 @@ interface InputGroupProps {
     required?: boolean;
     isFormSubmitted: boolean;
     rows?: number;
+    maxLength?: number;
     autoResize?: boolean;
     maxHeight?: string;
     /** While true the dropdown still opens, but shows "Cargando..." instead of a blank panel.

@@ -13,8 +13,8 @@ const breadcrumbRoutes = [
 ];
 
 const inputs = ref<InputConfig[]>([
-  { label: 'Title', inputId: 'title', inputType: 'input' },
-  { label: 'Body', inputId: 'body', inputType: 'textarea' },
+  { label: 'Title', inputId: 'title', inputType: 'input', maxLength: 180 },
+  { label: 'Body', inputId: 'body', inputType: 'textarea', maxLength: 3000 },
   { label: 'Published (first publish sends push + SMS)', inputId: 'isPublished', inputType: 'switch', required: false },
 ]);
 

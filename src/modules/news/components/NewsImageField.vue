@@ -40,6 +40,7 @@ const removeImage = () => {
 <template>
     <fieldset class="news-image-field">
         <label>Image <small class="text-gray-500">(optional)</small></label>
+        <small class="text-gray-500">En la app se ve completa, con su forma original (vertical u horizontal), y se puede tocar para verla en grande.</small>
         <input ref="fileInput" type="file" accept="image/*,.heic,.heif" class="hidden" @change="onFileChange" />
 
         <div v-if="previewUrl" class="news-image-preview">

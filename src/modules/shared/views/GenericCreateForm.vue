@@ -141,7 +141,7 @@ const clearForm = () => {
     <template #inputs>
       <MyInputGroup v-for="input in inputs" :key="input.inputId" v-model="entityData[input.inputId]"
         :required="input.required" :label="input.label" :inputId="input.inputId" :input-type="input.inputType"
-        :options="selectOptions[input.inputId]" :input-numeric-mode="input.inputNumericMode" :time-only="input.timeOnly"
+        :options="selectOptions[input.inputId]" :input-numeric-mode="input.inputNumericMode" :time-only="input.timeOnly" :max-length="input.maxLength"
         :hour-format="input.hourFormat" :is-form-submitted="isFormSubmitted" />
 
       <slot name="additional-fields" :entity-data="entityData"></slot>
