@@ -94,7 +94,9 @@ export class CleanersServices {
     static async deleteService(serviceId: string) {
 
         try {
-            await apiServicesQps.delete(`/services/${serviceId}`)
+            // 202 = manager/supervisor: quedó en aprobación del admin (no se borró).
+            const response = await apiServicesQps.delete(`/services/${serviceId}`)
+            return response?.data
         } catch (error: any) {
             throw new Error(error)
         }

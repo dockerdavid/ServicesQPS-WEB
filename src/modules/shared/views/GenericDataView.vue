@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isPendingApproval } from '../../../utils/pending-approval';
 import { computed, onMounted, ref, watch } from "vue";
 import { IconField, InputIcon, InputText, useToast } from 'primevue';
 import BaseLayout from '../../../layouts/BaseLayout.vue';
@@ -18,7 +19,7 @@ interface Props {
     viewTitle: string;
     headers: Header[];
     fetchData: (page: number, rows: number) => Promise<any>;
-    deleteData: (id: string) => Promise<void>;
+    deleteData: (id: string) => Promise<unknown>;
     searchData: (data: string, page: number, rows: number) => Promise<any>;
     lockEdit?: boolean;
     hideDelete?: boolean;
@@ -67,7 +68,13 @@ const onDelete = async (item: any) => {
     const originalData = [...dataList.value.data];
     dataList.value.data = dataList.value.data.filter((dataItem: any) => dataItem.id !== item.id);
     try {
-        await props.deleteData(item.id);
+        const result = await props.deleteData(item.id);
+        // Quedó en aprobación (202): no se borró, se vuelve a mostrar la fila.
+        // El aviso "Enviado a aprobación" ya lo muestra el interceptor de axios.
+        if (isPendingApproval(result)) {
+            dataList.value.data = originalData;
+            return;
+        }
         showToast(toast, {
             summary: 'Item deleted',
             detail: `Item: ${item.id}`,
