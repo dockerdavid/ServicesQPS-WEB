@@ -134,6 +134,13 @@ export interface ApproveResult {
   temporaryPassword: string;
   user: { id: string; username: string; name: string };
   application: AdminApplicationDetail;
+  /** Link de descarga enviado en el SMS (iPhone: código de Apple de un solo uso). */
+  download?: {
+    iosUrl: string | null;
+    androidUrl: string | null;
+    iosCodesRemaining: number | null;
+    noCodesLeft: boolean;
+  };
 }
 
 /** `GET /admin/onboarding/audit?applicationId=`. */
