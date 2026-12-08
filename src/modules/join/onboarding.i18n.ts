@@ -45,6 +45,13 @@ const en = {
     error: 'Not saved – retrying',
     pending: 'Unsaved changes',
   },
+  saveContact: {
+    title: 'Important: save our number in your contacts',
+    body: 'We will text you from this number your verification code, your username, your password and the link to download the app. If the number is not in your contacts, your iPhone will not let you open the links.',
+    button: 'Add QPS to my contacts',
+    confirm: 'I already saved the number in my contacts',
+    required: 'Save our number and check the box to continue.',
+  },
   landing: {
     eyebrow: 'Careers at QPS',
     title: 'Join our team of professional cleaners',
@@ -475,6 +482,13 @@ const es: Dict = {
     offline: 'Sin conexión – se reintentará',
     error: 'No guardado – reintentando',
     pending: 'Cambios sin guardar',
+  },
+  saveContact: {
+    title: 'Importante: guarda nuestro número en tus contactos',
+    body: 'Desde este número te enviaremos por SMS tu código de verificación, tu usuario, tu clave y el link para descargar la app. Si el número no está en tus contactos, tu iPhone no te dejará abrir los links.',
+    button: 'Agregar QPS a mis contactos',
+    confirm: 'Ya guardé el número en mis contactos',
+    required: 'Guarda nuestro número y marca la casilla para continuar.',
   },
   landing: {
     eyebrow: 'Trabaja con QPS',

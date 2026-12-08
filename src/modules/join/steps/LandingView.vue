@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref } from 'vue';
 import QIcon from '../components/QIcon.vue';
 import { lang, setLang, t, tl } from '../onboarding.i18n';
 import type { Lang } from '../onboarding.types';
@@ -13,6 +14,32 @@ const ready = [
   { icon: 'phone', k: 'phone' },
 ];
 const pick = (l: Lang) => setLang(l);
+
+/** Número desde el que sale todo SMS del registro (gateway TextBee). */
+const SMS_NUMBER = '+18635854609';
+const SMS_NUMBER_LABEL = '+1 (863) 585-4609';
+const savedContact = ref(false);
+const showRequired = ref(false);
+
+const addContact = () => {
+  const vcard = ['BEGIN:VCARD', 'VERSION:3.0', 'FN:QPS - Quality Property Services', 'N:;QPS;;;', 'ORG:Quality Property Services', `TEL;TYPE=CELL:${SMS_NUMBER}`, 'URL:https://www.qps1.net', 'END:VCARD'].join('\r\n');
+  const url = URL.createObjectURL(new Blob([vcard], { type: 'text/vcard' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'QPS.vcf';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+};
+
+const start = () => {
+  if (!savedContact.value) {
+    showRequired.value = true;
+    return;
+  }
+  emit('start');
+};
 </script>
 
 <template>
@@ -43,7 +70,24 @@ const pick = (l: Lang) => setLang(l);
         </div>
         <p class="qj-hint" style="margin-top: 10px">{{ t('language.subtitle') }}</p>
 
-        <button type="button" class="qj-btn qj-btn--primary qj-btn--block" style="margin-top: 20px" @click="emit('start')">
+        <div class="qj-note qj-note--warn qj-savecontact" style="margin-top: 18px">
+          <QIcon name="phone" :size="20" />
+          <span>
+            <strong>{{ t('saveContact.title') }}</strong>
+            <a class="qj-savecontact__num" :href="`tel:${SMS_NUMBER}`">{{ SMS_NUMBER_LABEL }}</a>
+            <span style="display: block; margin-top: 4px">{{ t('saveContact.body') }}</span>
+            <button type="button" class="qj-btn qj-btn--block" style="margin-top: 10px" @click="addContact">
+              <QIcon name="user" :size="16" />{{ t('saveContact.button') }}
+            </button>
+            <label class="qj-savecontact__check">
+              <input v-model="savedContact" type="checkbox" @change="showRequired = false" />
+              <span>{{ t('saveContact.confirm') }}</span>
+            </label>
+            <span v-if="showRequired && !savedContact" class="qj-savecontact__err" role="alert">{{ t('saveContact.required') }}</span>
+          </span>
+        </div>
+
+        <button type="button" class="qj-btn qj-btn--primary qj-btn--block" style="margin-top: 20px" @click="start">
           {{ t('landing.start') }}<QIcon name="arrowRight" />
         </button>
         <button type="button" class="qj-btn qj-btn--text qj-btn--block" style="margin-top: 6px" @click="emit('resume')">
@@ -101,4 +145,9 @@ const pick = (l: Lang) => setLang(l);
 .qj-how li { display: flex; gap: 12px; align-items: flex-start; font-size: 15px; color: var(--ink-2); }
 .qj-how .n { width: 26px; height: 26px; flex: none; border-radius: 50%; background: var(--navy); color: #fff; display: grid; place-items: center; font-size: 13px; font-weight: 600; }
 .qj-langcard { align-items: center; }
+.qj-savecontact > span { flex: 1; min-width: 0; }
+.qj-savecontact__num { display: block; font-size: 20px; font-weight: 700; color: inherit; text-decoration: none; letter-spacing: 0.01em; }
+.qj-savecontact__check { display: flex; gap: 10px; align-items: center; margin-top: 12px; font-weight: 600; cursor: pointer; }
+.qj-savecontact__check input { width: 20px; height: 20px; flex: none; accent-color: var(--navy); }
+.qj-savecontact__err { display: block; margin-top: 8px; color: #8f1c13; font-weight: 600; }
 </style>
