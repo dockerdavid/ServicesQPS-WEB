@@ -60,7 +60,13 @@ const approve = async () => {
 
 const copy = async () => {
     if (!result.value) return;
-    const text = `Usuario: ${result.value.user?.username ?? username.value}\nContraseña temporal: ${result.value.temporaryPassword}`;
+    const lines = [
+        `Usuario: ${result.value.user?.username ?? username.value}`,
+        `Contraseña temporal: ${result.value.temporaryPassword}`,
+    ];
+    if (result.value.download?.iosUrl) lines.push(`Descarga la app (iPhone): ${result.value.download.iosUrl}`);
+    if (result.value.download?.androidUrl) lines.push(`Android: ${result.value.download.androidUrl}`);
+    const text = lines.join('\n');
     try {
         await navigator.clipboard.writeText(text);
         copied.value = true;
@@ -100,13 +106,23 @@ const copy = async () => {
                     <div class="text-xs uppercase tracking-wide text-gray-500">Contraseña temporal</div>
                     <code class="password" data-testid="temp-password">{{ result.temporaryPassword }}</code>
                 </div>
-                <Button :label="copied ? 'Copiado' : 'Copiar usuario y contraseña'" :icon="copied ? 'pi pi-check' : 'pi pi-copy'"
+                <div v-if="result.download?.iosUrl">
+                    <div class="text-xs uppercase tracking-wide text-gray-500">Link de descarga (iPhone, un solo uso)</div>
+                    <a :href="result.download.iosUrl" target="_blank" rel="noopener" class="break-all text-sm">{{ result.download.iosUrl }}</a>
+                </div>
+                <Button :label="copied ? 'Copiado' : 'Copiar usuario, contraseña y link'" :icon="copied ? 'pi pi-check' : 'pi pi-copy'"
                     :severity="copied ? 'success' : 'secondary'" outlined @click="copy" />
             </div>
             <p class="m-0 text-sm flex items-start gap-2 text-gray-700">
                 <i class="pi pi-send mt-0.5" />
                 <span>Se envía un SMS a {{ phone }} con el usuario, la contraseña temporal y el link de la app. Si no le llega, entrégale estos datos por otro medio.</span>
             </p>
+            <Message v-if="result.download?.noCodesLeft" severity="error" :closable="false">
+                <b>No quedan códigos de descarga de iPhone.</b> El SMS salió sin link de descarga: hay que pedir más códigos en Apple Business y cargarlos.
+            </Message>
+            <Message v-else-if="(result.download?.iosCodesRemaining ?? 99) <= 5" severity="warn" :closable="false">
+                Quedan <b>{{ result.download?.iosCodesRemaining }}</b> códigos de descarga de iPhone. Pide más en Apple Business pronto.
+            </Message>
             <Message severity="warn" :closable="false">
                 Esta contraseña se muestra <b>solo esta vez</b>. Si la pierdes, pide un cambio de clave desde Usuarios.
             </Message>
