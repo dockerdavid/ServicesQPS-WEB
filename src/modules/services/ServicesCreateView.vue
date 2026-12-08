@@ -57,6 +57,8 @@ const newService = ref<CreateService>({
     unitySize: '',
     userComment: '',
     userId: '',
+    buildingCode: '',
+    apartmentCode: '',
 });
 
 const scheduleDate = ref<Date>(moment().startOf('day').toDate());
@@ -295,6 +297,8 @@ const createService = async (leave: boolean) => {
         const payload = {
             ...newService.value,
             unitNumber: newService.value.unitNumber.toString(),
+            buildingCode: newService.value.buildingCode?.trim() || null,
+            apartmentCode: newService.value.apartmentCode?.trim() || null,
         };
 
         if(payload.userId === "" || payload.userId === undefined){
@@ -329,6 +333,8 @@ const clearForm = () => {
         unitySize: '',
         userComment: '',
         userId: '',
+        buildingCode: '',
+        apartmentCode: '',
     };
 
     scheduleDate.value = moment().startOf('day').toDate();
@@ -403,6 +409,13 @@ watch(
             <MyInputGroup v-if="isAdminLikeRole(userStore.userData?.roleId)" :required="false" v-model="newService.userId" label="Cleaner / QA" inputId="userId"
                 inputType="select" :options="assigneeOptions"
                 :is-form-submitted="isFormSubmitted" />
+
+
+            <!-- Claves de acceso (solo las ve la cleaner asignada al aceptar y la QA) -->
+            <MyInputGroup :required="false" v-model="newService.buildingCode" label="Clave del edificio (si es distinta a la del complex)" inputId="buildingCode"
+                inputType="input" :is-form-submitted="isFormSubmitted" :max-length="120" />
+            <MyInputGroup :required="false" v-model="newService.apartmentCode" label="Clave del apartamento" inputId="apartmentCode"
+                inputType="input" :is-form-submitted="isFormSubmitted" :max-length="120" />
 
             <!-- Campo: Comentario -->
             <MyInputGroup :required="false" v-model="newService.comment" label="Comment" inputId="comment"

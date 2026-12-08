@@ -6,6 +6,8 @@ export interface Services {
 }
 
 export interface Service {
+    buildingCode?: string | null;
+    apartmentCode?: string | null;
     id: string;
     date: string;
     schedule: string;
@@ -182,6 +184,9 @@ export default interface CreateService {
     statusId: string;
     userId?: string;
     extraId?: string[];
+    /** Claves de acceso del apartamento (solo las ve la cleaner asignada al aceptar y la QA). */
+    buildingCode?: string | null;
+    apartmentCode?: string | null;
 }
 
 export interface EditService {
@@ -196,6 +201,9 @@ export interface EditService {
     statusId: string;
     userId?: string;
     extraId?: string[];
+    /** Claves de acceso del apartamento (solo las ve la cleaner asignada al aceptar y la QA). */
+    buildingCode?: string | null;
+    apartmentCode?: string | null;
 }
 
 export interface TypeByCommunity {

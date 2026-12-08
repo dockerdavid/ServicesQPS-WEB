@@ -29,6 +29,8 @@ export interface Community {
     managerContactName?: string | null;
     managerContactPhone?: string | null;
     showContactsInApp?: boolean;
+    gateCode?: string | null;
+    buildingCode?: string | null;
     /** Managers y supervisores no pueden elegir hora en los servicios (quedan a las 00:00). */
     lockScheduleForStaff?: boolean;
     createdAt: Date;
@@ -53,6 +55,8 @@ export interface NewCommunity {
     managerContactName?: string | null;
     managerContactPhone?: string | null;
     showContactsInApp?: boolean;
+    gateCode?: string | null;
+    buildingCode?: string | null;
     lockScheduleForStaff?: boolean;
     managerUserId: string | null;
     supervisorUserId: string | null;
@@ -69,6 +73,9 @@ export interface CommunityContacts {
     managerContactName: string | null;
     managerContactPhone: string | null;
     showContactsInApp: boolean;
+    /** Claves de acceso: solo las ven staff, la cleaner asignada (servicio aceptado) y la QA. */
+    gateCode: string | null;
+    buildingCode: string | null;
 }
 
 export const emptyCommunityContacts = (): CommunityContacts => ({
@@ -79,6 +86,8 @@ export const emptyCommunityContacts = (): CommunityContacts => ({
     managerContactName: null,
     managerContactPhone: null,
     showContactsInApp: false,
+    gateCode: null,
+    buildingCode: null,
 });
 
 export const pickCommunityContacts = (source: Partial<CommunityContacts>): CommunityContacts => ({
@@ -89,6 +98,8 @@ export const pickCommunityContacts = (source: Partial<CommunityContacts>): Commu
     managerContactName: source.managerContactName ?? null,
     managerContactPhone: source.managerContactPhone ?? null,
     showContactsInApp: source.showContactsInApp ?? false,
+    gateCode: source.gateCode?.trim() || null,
+    buildingCode: source.buildingCode?.trim() || null,
 });
 
 export interface Company {

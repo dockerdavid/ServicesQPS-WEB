@@ -7,7 +7,7 @@ import type { CommunityContacts } from '../../../interfaces/communities/communit
  *  `showContactsInApp` está activo. */
 const contacts = defineModel<CommunityContacts>({ required: true });
 
-type ContactTextField = Exclude<keyof CommunityContacts, 'showContactsInApp'>;
+type ContactTextField = Exclude<keyof CommunityContacts, 'showContactsInApp' | 'gateCode' | 'buildingCode'>;
 
 const rows: { label: string; name: ContactTextField; phone: ContactTextField }[] = [
   { label: 'Supervisor de mantenimiento', name: 'maintenanceSupervisorName', phone: 'maintenanceSupervisorPhone' },
@@ -46,6 +46,18 @@ const rows: { label: string; name: ContactTextField; phone: ContactTextField }[]
       </label>
     </div>
   </fieldset>
+
+  <fieldset class="community-contacts">
+    <label>Claves de acceso
+      <small class="text-gray-400">(las ve la cleaner cuando acepta el servicio y la QA; nunca van por SMS)</small>
+    </label>
+    <div class="community-contacts__codes">
+      <span class="community-contacts__role">Portón del complex</span>
+      <InputText id="gateCode" v-model="contacts.gateCode" placeholder="Ej. #1234" maxlength="120" />
+      <span class="community-contacts__role">Edificio (general)</span>
+      <InputText id="buildingCode" v-model="contacts.buildingCode" placeholder="Si cada edificio es distinto, ponla en el servicio" maxlength="120" />
+    </div>
+  </fieldset>
 </template>
 
 <style scoped>
@@ -68,6 +80,13 @@ const rows: { label: string; name: ContactTextField; phone: ContactTextField }[]
   color: var(--p-surface-700);
 }
 
+.community-contacts__codes {
+  display: grid;
+  grid-template-columns: 14rem minmax(10rem, 1fr);
+  gap: 0.5rem;
+  align-items: center;
+}
+
 .community-contacts__toggle {
   display: flex;
   align-items: center;
@@ -76,7 +95,8 @@ const rows: { label: string; name: ContactTextField; phone: ContactTextField }[]
 }
 
 @media (max-width: 700px) {
-  .community-contacts__row {
+  .community-contacts__row,
+  .community-contacts__codes {
     grid-template-columns: 1fr;
   }
 }
