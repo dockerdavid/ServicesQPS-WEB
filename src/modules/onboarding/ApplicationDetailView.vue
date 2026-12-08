@@ -64,6 +64,8 @@ const status = computed(() => app.value?.status);
 const canStart = computed(() => status.value === 'submitted');
 const canDecide = computed(() => status.value === 'submitted' || status.value === 'in_review');
 const canReject = computed(() => canDecide.value || status.value === 'needs_changes');
+/** Mientras espera correcciones del aspirante se pueden agregar o ajustar más. */
+const canRequestChanges = computed(() => canDecide.value || status.value === 'needs_changes');
 
 const approveOpen = ref(false);
 const rejectOpen = ref(false);
@@ -387,7 +389,7 @@ const breadcrumb = computed(() => [
 
                     <div v-if="canManage" class="actions">
                         <Button v-if="canStart" label="Iniciar revisión" icon="pi pi-play" :loading="actionBusy" @click="startReview" />
-                        <Button v-if="canDecide" label="Pedir correcciones" icon="pi pi-replay" severity="contrast" outlined @click="changesOpen = true" />
+                        <Button v-if="canRequestChanges" :label="status === 'needs_changes' ? 'Agregar / editar correcciones' : 'Pedir correcciones'" icon="pi pi-replay" severity="contrast" outlined @click="changesOpen = true" />
                         <Button v-if="canReject" label="Rechazar" icon="pi pi-times" severity="danger" outlined @click="rejectOpen = true" />
                         <Button v-if="canDecide" label="Aprobar" icon="pi pi-check" severity="success" @click="approveOpen = true" />
                     </div>
@@ -590,7 +592,7 @@ const breadcrumb = computed(() => [
             :applicant-name="name" :phone="contact.phone" @approved="afterAction(false)" @pending="afterAction(true)" />
         <RejectDialog v-model:visible="rejectOpen" :application-id="app.id" :applicant-name="name"
             @done="(pending) => afterAction(pending, 'Solicitud rechazada')" />
-        <RequestChangesDialog v-model:visible="changesOpen" :application-id="app.id" :initial="app.changeRequests"
+        <RequestChangesDialog v-model:visible="changesOpen" :application-id="app.id" :initial="status === 'needs_changes' ? app.changeRequests : []"
             :suggested="suggestedSteps" @done="(pending) => afterAction(pending, 'Correcciones enviadas al aspirante')" />
     </template>
 </template>
