@@ -54,6 +54,8 @@ const fillInitialData = (service: Service) => {
     unitySize: service.unitySize,
     userComment: service.userComment || '',
     userId: service.userId || '',
+    buildingCode: service.buildingCode || '',
+    apartmentCode: service.apartmentCode || '',
   };
   originalUserId.value = service.userId || '';
 
@@ -72,6 +74,8 @@ const updatedService = ref<EditService>({
   unitySize: '',
   userComment: '',
   userId: '',
+  buildingCode: '',
+  apartmentCode: '',
 });
 
 const communities = ref<Communities>(genericNullObject);
@@ -231,6 +235,8 @@ const updateService = async () => {
     const payload = {
       ...updatedService.value,
       unitNumber: updatedService.value.unitNumber.toString(),
+      buildingCode: updatedService.value.buildingCode?.trim() || null,
+      apartmentCode: updatedService.value.apartmentCode?.trim() || null,
     };
 
     if (payload.userId === "" || payload.userId === undefined) {
@@ -493,6 +499,12 @@ watch(
     <MyInputGroup v-if="isAdminLikeRole(userStore.userData?.roleId)" v-model="updatedService.userId" label="Cleaner / QA"
       inputType="select" inputId="cleaner" :required="false" :loading="isLoadingOptions" :options="cleanerOptions"
       :is-form-submitted="isFormSubmitted" />
+
+    <!-- Claves de acceso (solo las ve la cleaner asignada al aceptar y la QA) -->
+    <MyInputGroup :required="false" v-model="updatedService.buildingCode" label="Clave del edificio (si es distinta a la del complex)" inputType="input"
+      inputId="building-code" :is-form-submitted="isFormSubmitted" :max-length="120" />
+    <MyInputGroup :required="false" v-model="updatedService.apartmentCode" label="Clave del apartamento" inputType="input"
+      inputId="apartment-code" :is-form-submitted="isFormSubmitted" :max-length="120" />
 
     <!-- Campo: Comentario -->
     <MyInputGroup :required="false" v-model="updatedService.comment" label="Comment" inputType="textarea" inputId="comment"
