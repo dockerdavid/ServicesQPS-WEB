@@ -76,7 +76,7 @@ const start = () => {
             <strong>{{ t('saveContact.title') }}</strong>
             <a class="qj-savecontact__num" :href="`tel:${SMS_NUMBER}`">{{ SMS_NUMBER_LABEL }}</a>
             <span style="display: block; margin-top: 4px">{{ t('saveContact.body') }}</span>
-            <button type="button" class="qj-btn qj-btn--block" style="margin-top: 10px" @click="addContact">
+            <button type="button" class="qj-btn qj-btn--gold qj-btn--block" style="margin-top: 12px" @click="addContact">
               <QIcon name="user" :size="16" />{{ t('saveContact.button') }}
             </button>
             <label class="qj-savecontact__check">
