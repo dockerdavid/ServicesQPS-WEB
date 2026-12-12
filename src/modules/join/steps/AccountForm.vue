@@ -8,7 +8,6 @@ import { lang, t } from '../onboarding.i18n';
 import { OnboardingServices, classifyError } from '../onboarding.services';
 import { useApplicantStore } from '../onboarding.store';
 import { formatUsPhone, isValidEmail, toE164 } from '../utils/validators';
-import { detectDevice } from '../utils/device';
 import { errorText } from '../useStepForm';
 import { useCountdown } from '../useCountdown';
 
@@ -23,8 +22,8 @@ const form = reactive({
   email: props.initial?.email ?? '',
   phone: props.initial?.phone ? formatUsPhone(props.initial.phone) : '',
 });
-/** Se sugiere por el navegador, pero lo confirma ella (puede registrarse en otro equipo). */
-const device = ref<'ios' | 'android' | null>(detectDevice());
+/** Sin marcar a propósito: lo tiene que pulsar ella. */
+const device = ref<'ios' | 'android' | null>(null);
 const isAndroid = computed(() => props.mode === 'start' && device.value === 'android');
 const emailAgain = ref('');
 const googleConfirmed = ref(false);
