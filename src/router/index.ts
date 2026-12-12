@@ -47,6 +47,12 @@ const router = createRouter({
       component: () => import('../modules/approvals/ApprovalLinkView.vue'),
     },
     {
+      // Link personal del SMS para responder una noticia (sin sesión).
+      path: '/n/:token',
+      name: 'news-reply-link',
+      component: () => import('../modules/news/NewsReplyLinkView.vue'),
+    },
+    {
       // Auto-registro público de cleaners (sin sesión, como /approve/:token).
       path: '/join/:lang(en|es)?',
       name: 'join',

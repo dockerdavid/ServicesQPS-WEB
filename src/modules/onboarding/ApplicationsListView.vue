@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
-import { Button, IconField, InputIcon, InputText, Message, ProgressBar } from 'primevue';
+import { Button, IconField, InputIcon, InputText, Message, ProgressBar, useToast } from 'primevue';
 import GenericDataView from '../shared/views/GenericDataView.vue';
 import ApplicationStatusTag from './components/ApplicationStatusTag.vue';
+import DeleteDialog from './components/DeleteDialog.vue';
 import { OnboardingAdminServices } from './onboarding-admin.services';
 import {
     LANG_LABELS,
@@ -23,7 +24,9 @@ import { useOnboardingRole } from './useOnboardingRole';
 
 const router = useRouter();
 const badge = useOnboardingBadgeStore();
-const { isReadOnly } = useOnboardingRole();
+const { isReadOnly, canManage } = useOnboardingRole();
+const toast = useToast();
+const toDelete = ref<{ id: string; name: string; email?: string | null; status: ApplicationStatus } | null>(null);
 
 /** `null` = todas. */
 const status = ref<ApplicationStatus | null>(null);
@@ -59,6 +62,12 @@ const refresh = () => {
 onMounted(loadCounts);
 
 const openDetail = (id: string) => router.push({ name: 'registros-edit', params: { id } });
+
+const onDeleted = (userDeleted: boolean) => {
+    toast.add({ severity: 'success', summary: 'Registro eliminado', detail: userDeleted ? 'También se eliminó su usuario.' : undefined, life: 4000 });
+    toDelete.value = null;
+    refresh();
+};
 
 const noop = async () => undefined;
 </script>
@@ -160,9 +169,14 @@ const noop = async () => undefined;
             <span v-else class="text-gray-400">—</span>
         </template>
         <template #open="{ row }">
-            <Button label="Revisar" icon="pi pi-arrow-right" icon-pos="right" size="small" text @click="openDetail(row.id)" />
+            <div class="flex items-center justify-end whitespace-nowrap">
+                <Button label="Revisar" icon="pi pi-arrow-right" icon-pos="right" size="small" text @click="openDetail(row.id)" />
+                <Button v-if="canManage" icon="pi pi-trash" size="small" text severity="danger" aria-label="Eliminar registro" v-tooltip.top="'Eliminar'"
+                    @click="toDelete = { id: row.id, name: applicantName(row), email: applicantContact(row).email, status: row.status }" />
+            </div>
         </template>
     </GenericDataView>
+    <DeleteDialog :target="toDelete" @close="toDelete = null" @deleted="onDeleted" />
 </template>
 
 <style scoped lang="scss">

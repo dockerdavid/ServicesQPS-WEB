@@ -95,7 +95,7 @@ const loadFonts = () => {
   const link = document.createElement('link');
   link.id = 'qj-fonts';
   link.rel = 'stylesheet';
-  link.href = 'https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Dancing+Script:wght@600&display=swap';
+  link.href = 'https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600&display=swap';
   document.head.appendChild(link);
 };
 

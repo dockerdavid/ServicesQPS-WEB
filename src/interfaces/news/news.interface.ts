@@ -19,6 +19,28 @@ export interface News {
     createdByUserId: string | null;
     createdAt: string;
     updatedAt: string;
+    /** Respuestas de los usuarios y cuántas no ha visto la oficina. */
+    repliesCount?: number;
+    repliesUnread?: number;
+}
+
+export interface NewsThread {
+    userId: string;
+    userName: string;
+    roleId: string | null;
+    unread: number;
+    messages: { id: string; message: string; createdAt: string; fromOffice: boolean; senderName: string }[];
+}
+
+/** Página pública del link personal del SMS. */
+export interface NewsReplyPage {
+    title: string;
+    body: string;
+    imageUrl: string | null;
+    publishedAt: string | null;
+    userName: string;
+    language: 'es' | 'en';
+    messages: { id: string; message: string; createdAt: string; fromOffice: boolean }[];
 }
 
 export interface NewsList {

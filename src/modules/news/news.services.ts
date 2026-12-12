@@ -1,5 +1,5 @@
 import { apiServicesQps } from "../../api/api";
-import type { News, NewsList, NewsPayload } from "../../interfaces/news/news.interface";
+import type { News, NewsList, NewsPayload, NewsReplyPage, NewsThread } from "../../interfaces/news/news.interface";
 import { useGlobalStateStore } from "../../store/auth.store";
 import genericNullObject from "../../utils/null-data-meta";
 
@@ -74,6 +74,26 @@ export class NewsServices {
         } catch (error: any) {
             throw new Error(error)
         }
+    }
+
+    static async getReplies(id: string): Promise<NewsThread[]> {
+        const { data } = await apiServicesQps.get<NewsThread[]>(`/news/${id}/replies`);
+        return data;
+    }
+
+    static async replyToUser(id: string, userId: string, message: string): Promise<NewsThread[]> {
+        const { data } = await apiServicesQps.post<NewsThread[]>(`/news/${id}/replies/${userId}`, { message });
+        return data;
+    }
+
+    static async getReplyPage(token: string): Promise<NewsReplyPage> {
+        const { data } = await apiServicesQps.get<NewsReplyPage>(`/news-reply/${encodeURIComponent(token)}`);
+        return data;
+    }
+
+    static async sendReply(token: string, message: string): Promise<NewsReplyPage['messages']> {
+        const { data } = await apiServicesQps.post<NewsReplyPage['messages']>(`/news-reply/${encodeURIComponent(token)}`, { message });
+        return data;
     }
 
     static async uploadImage(file: File): Promise<string> {
