@@ -57,6 +57,7 @@ export interface ApplicationView {
   id: string;
   status: ApplicationStatus;
   language: Lang;
+  devicePlatform?: 'ios' | 'android' | null;
   currentStep: StepKey;
   steps: Partial<Record<StepKey, StepState>>;
   files: UploadedFile[];
@@ -117,4 +118,6 @@ export interface StartPayload {
   firstName: string;
   lastName: string;
   language: Lang;
+  /** Celular donde usará la app. */
+  devicePlatform?: 'ios' | 'android';
 }

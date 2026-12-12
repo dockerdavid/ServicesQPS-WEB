@@ -109,6 +109,13 @@ export interface AdminApplicationDetail extends ApplicationView {
   startIp?: string | null;
   submitIp?: string | null;
   /** Derivado de la fecha de nacimiento cifrada (la fecha nunca viaja). */
+  /** Teléfono confirmado al aprobar y el detectado por el navegador del registro. */
+  devicePlatform?: 'ios' | 'android' | null;
+  detectedPlatform?: 'ios' | 'android' | null;
+  /** Solo Android: falta agregarla a Google Play / ya se le envió el link. */
+  androidAccess?: 'pending' | 'added' | null;
+  androidAddedAt?: string | null;
+  androidDownloadUrl?: string | null;
   identityChecks?: { age: number | null; isAdult: boolean | null };
   /** Duplicados contra `users` (si el API los calculara); si no, la web los busca. */
   duplicates?: { field: 'phone' | 'email'; userId: string; name: string; value?: string }[];
@@ -140,6 +147,8 @@ export interface ApproveResult {
     androidUrl: string | null;
     iosCodesRemaining: number | null;
     noCodesLeft: boolean;
+    /** Android: el link se envía después, con "Usuaria agregada". */
+    androidPending?: boolean;
   };
 }
 
