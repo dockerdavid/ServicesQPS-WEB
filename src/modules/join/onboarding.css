@@ -270,3 +270,6 @@ input[type='date'].qj-input::-webkit-date-and-time-value { text-align: left; }
 .qj-androidwarn strong { display: block; font-size: 18px; line-height: 1.25; }
 .qj-androidwarn p { margin: 8px 0 0; }
 .qj-androidwarn .how { font-weight: 600; }
+
+/* Celulares angostos o con letra grande: los enlaces largos bajan de linea en vez de ensanchar la pagina. */
+.qj .qj-btn--text { white-space: normal; max-width: 100%; }
