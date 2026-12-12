@@ -291,7 +291,7 @@ const AUDIT_LABELS: Record<string, string> = {
     step_saved: 'Paso guardado', file_uploaded: 'Archivo subido', file_deleted: 'Archivo eliminado',
     submitted: 'Enviada por el aspirante', resubmitted: 'Reenviada con correcciones', withdrawn: 'Retirada por el aspirante',
     start_review: 'Revisión iniciada', reveal: 'Dato sensible revelado', file_viewed: 'Archivo visto/descargado',
-    approved: 'Aprobada', android_pending: 'Marcada como Android', android_added: 'Agregada a Google Play, link enviado', rejected: 'Rechazada', changes_requested: 'Correcciones pedidas', purged: 'Datos sensibles purgados (retención)',
+    approved: 'Aprobada', android_pending: 'Marcada como Android', android_added: 'Agregada a Google Play, link enviado', rejected: 'Rechazada', deleted: 'Eliminada por un admin', changes_requested: 'Correcciones pedidas', purged: 'Datos sensibles purgados (retención)',
 };
 const REVEAL_LABELS: Record<string, string> = { ssn: 'SSN / TIN', accountNumber: 'Número de cuenta', routingNumber: 'Routing', idNumber: 'Número de ID' };
 const STATUS_ES: Record<string, string> = { draft: 'borrador', rejected: 'rechazada', withdrawn: 'retirada' };

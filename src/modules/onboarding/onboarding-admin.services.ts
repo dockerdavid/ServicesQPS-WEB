@@ -107,6 +107,12 @@ export class OnboardingAdminServices {
     return wrap(data);
   }
 
+  /** Elimina el registro y, si nunca trabajó, también su usuario. Solo super admin. */
+  static async remove(id: string): Promise<{ userDeleted: boolean }> {
+    const { data } = await apiServicesQps.delete(`/admin/onboarding/applications/${id}`);
+    return data;
+  }
+
   static async reject(id: string, reason: string): Promise<ActionResult<AdminApplicationDetail>> {
     const { data } = await apiServicesQps.post(`/admin/onboarding/applications/${id}/reject`, { reason });
     return wrap(data);

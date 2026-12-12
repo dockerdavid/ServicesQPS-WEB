@@ -25,6 +25,12 @@ const authGuard = (
     return;
   }
 
+  // Link personal del SMS para leer y responder una noticia.
+  if (to.path.startsWith('/n/')) {
+    next();
+    return;
+  }
+
   const publicPaths = ['/auth', '/support'];
 
   if (!isAuthenticated) {
