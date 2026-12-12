@@ -90,7 +90,7 @@ export class OnboardingAdminServices {
     return wrap(data);
   }
 
-  static async approve(id: string, body: { username?: string; notes?: string; platform?: 'ios' | 'android' }): Promise<ActionResult<ApproveResult>> {
+  static async approve(id: string, body: { username?: string; notes?: string; platform?: 'ios' | 'android'; welcome?: string }): Promise<ActionResult<ApproveResult>> {
     const { data } = await apiServicesQps.post(`/admin/onboarding/applications/${id}/approve`, body);
     return wrap(data);
   }

@@ -9,11 +9,16 @@ import { OnboardingAdminServices } from '../onboarding-admin.services';
 import type { ApproveResult } from '../onboarding.types';
 import { getApiErrorMessage } from '../../../utils/api-error-message';
 
-const props = defineProps<{ applicationId: string; defaultUsername: string; applicantName: string; phone: string; detectedPlatform?: 'ios' | 'android' | null; browserPlatform?: 'ios' | 'android' | null }>();
+const props = defineProps<{ applicationId: string; defaultUsername: string; applicantName: string; phone: string; language?: string; detectedPlatform?: 'ios' | 'android' | null; browserPlatform?: 'ios' | 'android' | null }>();
 const visible = defineModel<boolean>('visible', { default: false });
 const emit = defineEmits<{ (e: 'approved'): void; (e: 'pending'): void }>();
 
 const username = ref('');
+/** Mismo texto automático que manda el API (onboarding-messages.ts), en el idioma de la cleaner. */
+const defaultWelcome = () => props.language === 'en'
+    ? "Welcome to the QPS family! We're happy to have you with us and wish you every success in this new stage. 💙"
+    : '¡Bienvenida a la familia QPS! Nos alegra contar contigo y te deseamos mucho éxito en esta nueva etapa. 💙';
+const welcome = ref('');
 const notes = ref('');
 const platform = ref<'ios' | 'android' | null>(null);
 const phoneName = (p?: string | null) => (p === 'android' ? 'Android' : 'iPhone');
@@ -28,6 +33,7 @@ const usernameValid = computed(() => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(username.
 watch(visible, (open) => {
     if (open) {
         username.value = props.defaultUsername;
+        welcome.value = defaultWelcome();
         notes.value = '';
         platform.value = props.detectedPlatform ?? null;
         error.value = '';
@@ -49,6 +55,7 @@ const approve = async () => {
             username: username.value.trim(),
             notes: notes.value.trim() || undefined,
             platform: platform.value,
+            welcome: welcome.value.trim(),
         });
         if (res.pending) {
             visible.value = false;
@@ -109,7 +116,9 @@ const copy = async () => {
                 <b>Falta agregarla a la cuenta de Google Play.</b> Al aprobar recibirá su usuario y clave, pero todavía no el link.
                 Escálalo con el software developer.
             </Message>
-            <label for="approve-notes" class="font-semibold text-sm">Notas internas (opcional)</label>
+            <label for="approve-welcome" class="font-semibold text-sm">Mensaje de bienvenida (le llega en el SMS)</label>
+            <Textarea id="approve-welcome" v-model="welcome" rows="3" auto-resize maxlength="300" />
+            <label for="approve-notes" class="font-semibold text-sm">Notas internas (la cleaner no las ve)</label>
             <Textarea id="approve-notes" v-model="notes" rows="2" auto-resize />
             <Message v-if="error" severity="error">{{ error }}</Message>
         </div>
