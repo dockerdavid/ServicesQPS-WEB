@@ -7,7 +7,7 @@ import type { CommunityContacts } from '../../../interfaces/communities/communit
  *  `showContactsInApp` está activo. */
 const contacts = defineModel<CommunityContacts>({ required: true });
 
-type ContactTextField = Exclude<keyof CommunityContacts, 'showContactsInApp' | 'gateCode' | 'buildingCode'>;
+type ContactTextField = Exclude<keyof CommunityContacts, 'showContactsInApp' | 'gateCode' | 'buildingCode' | 'wifiName' | 'wifiPassword'>;
 
 const rows: { label: string; name: ContactTextField; phone: ContactTextField }[] = [
   { label: 'Supervisor de mantenimiento', name: 'maintenanceSupervisorName', phone: 'maintenanceSupervisorPhone' },
@@ -56,6 +56,18 @@ const rows: { label: string; name: ContactTextField; phone: ContactTextField }[]
       <InputText id="gateCode" v-model="contacts.gateCode" placeholder="Ej. #1234" maxlength="120" />
       <span class="community-contacts__role">Edificio (general)</span>
       <InputText id="buildingCode" v-model="contacts.buildingCode" placeholder="Si cada edificio es distinto, ponla en el servicio" maxlength="120" />
+    </div>
+  </fieldset>
+
+  <fieldset class="community-contacts">
+    <label>Wi-Fi del complex
+      <small class="text-gray-400">(la cleaner lo ve en la app cuando llega e inicia el servicio, o si se queda sin internet al iniciarlo)</small>
+    </label>
+    <div class="community-contacts__codes">
+      <span class="community-contacts__role">Nombre de la red</span>
+      <InputText id="wifiName" v-model="contacts.wifiName" placeholder="Ej. Oakwood Guest" maxlength="120" autocomplete="off" />
+      <span class="community-contacts__role">Contraseña</span>
+      <InputText id="wifiPassword" v-model="contacts.wifiPassword" placeholder="Tal cual, con mayúsculas. Vacía si la red es abierta" maxlength="120" autocomplete="off" />
     </div>
   </fieldset>
 </template>
