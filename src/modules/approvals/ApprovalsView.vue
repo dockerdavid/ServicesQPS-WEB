@@ -53,6 +53,7 @@
       <Column header="Solicitud" style="min-width: 18rem">
         <template #body="{ data }">
           <div>{{ data.summary }}</div>
+          <div v-if="data.dataLost" class="text-xs text-red-600">Se perdieron sus datos: hay que enviarla de nuevo.</div>
           <div class="text-xs text-gray-500">{{ data.method }} {{ data.url }}</div>
         </template>
       </Column>
@@ -91,7 +92,7 @@
       <Column v-if="isAdmin" header="" style="width: 13rem">
         <template #body="{ data }">
           <div v-if="data.status === 'pending'" class="flex gap-2">
-            <Button label="Aprobar" icon="pi pi-check" size="small" severity="success" @click="openDecision(data, 'approve')" />
+            <Button label="Aprobar" icon="pi pi-check" size="small" severity="success" :disabled="data.dataLost" @click="openDecision(data, 'approve')" />
             <Button label="Rechazar" icon="pi pi-times" size="small" severity="danger" outlined @click="openDecision(data, 'reject')" />
           </div>
         </template>
@@ -105,6 +106,7 @@
       :style="{ width: '32rem', maxWidth: '95vw' }"
     >
       <p class="mb-3">{{ selected?.summary }}</p>
+      <ApprovalDetails v-if="selected?.details?.length" :details="selected.details" class="mb-3" />
       <label class="font-semibold text-sm mb-1 block" for="approval-comment">Comentario (opcional)</label>
       <Textarea id="approval-comment" v-model="comment" rows="3" class="w-full" autoResize />
       <template #footer>
@@ -124,6 +126,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { Button, Column, DataTable, Dialog, Select, Tag, Textarea, useToast } from 'primevue';
 import moment from 'moment-timezone';
+import ApprovalDetails from './ApprovalDetails.vue';
 
 import { ApprovalsServices, type Approval, type ApprovalStatus } from './approvals.services';
 

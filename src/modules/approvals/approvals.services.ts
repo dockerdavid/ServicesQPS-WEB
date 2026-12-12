@@ -7,7 +7,17 @@ export interface ApprovalUser {
   name: string;
 }
 
+export interface ApprovalDetail {
+  label: string;
+  value: string;
+  /** Solo al editar: el valor anterior. */
+  before?: string;
+}
+
 export interface Approval {
+  details?: ApprovalDetail[];
+  /** Se perdieron los datos guardados: hay que pedir que la envíen de nuevo. */
+  dataLost?: boolean;
   id: string;
   code: string;
   method: string;
