@@ -592,7 +592,7 @@ const breadcrumb = computed(() => [
 
         <SecureFileViewer v-model:visible="viewerOpen" v-model:index="viewerIndex" :files="viewableFiles" :applicant-name="name" />
         <ApproveDialog v-model:visible="approveOpen" :application-id="app.id" :default-username="contact.email"
-            :applicant-name="name" :phone="contact.phone" :detected-platform="app.detectedPlatform" @approved="afterAction(false)" @pending="afterAction(true)" />
+            :applicant-name="name" :phone="contact.phone" :detected-platform="app.detectedPlatform" :browser-platform="app.browserPlatform" @approved="afterAction(false)" @pending="afterAction(true)" />
         <RejectDialog v-model:visible="rejectOpen" :application-id="app.id" :applicant-name="name"
             @done="(pending) => afterAction(pending, 'Solicitud rechazada')" />
         <RequestChangesDialog v-model:visible="changesOpen" :application-id="app.id" :initial="status === 'needs_changes' ? app.changeRequests : []"

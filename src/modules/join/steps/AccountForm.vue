@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue';
+import { computed, reactive, ref, watch } from 'vue';
 import AndroidEmailWarning from '../components/AndroidEmailWarning.vue';
 import QField from '../components/QField.vue';
 import QIcon from '../components/QIcon.vue';
@@ -8,6 +8,7 @@ import { lang, t } from '../onboarding.i18n';
 import { OnboardingServices, classifyError } from '../onboarding.services';
 import { useApplicantStore } from '../onboarding.store';
 import { formatUsPhone, isValidEmail, toE164 } from '../utils/validators';
+import { detectDevice } from '../utils/device';
 import { errorText } from '../useStepForm';
 import { useCountdown } from '../useCountdown';
 
@@ -24,6 +25,12 @@ const form = reactive({
 });
 /** Sin marcar a propósito: lo tiene que pulsar ella. */
 const device = ref<'ios' | 'android' | null>(null);
+/** Marcó un celular distinto al que tiene en la mano: no avanza hasta aclararlo. */
+const real = detectDevice();
+const keptOther = ref(false);
+watch(device, () => (keptOther.value = false));
+const nameOf = (p: 'ios' | 'android' | null) => (p === 'android' ? 'Android' : 'iPhone');
+const mismatch = computed(() => props.mode === 'start' && !!real && !!device.value && device.value !== real && !keptOther.value);
 const isAndroid = computed(() => props.mode === 'start' && device.value === 'android');
 const emailAgain = ref('');
 const googleConfirmed = ref(false);
@@ -42,6 +49,7 @@ const errors = computed(() => {
     if (!form.email.trim()) e.email = 'required';
     else if (!isValidEmail(form.email)) e.email = 'email';
     if (!device.value) e.device = 'required';
+    if (mismatch.value) e.mismatch = 'required';
     if (isAndroid.value) {
       if (!emailAgain.value.trim()) e.emailAgain = 'required';
       else if (!sameEmail.value) e.emailAgain = 'emailMismatch';
@@ -140,7 +148,16 @@ const rateMsg = computed(() => (rate.running.value ? t('errors.rateLimited', { s
         </div>
         <p v-if="err('device')" class="qj-device__err" role="alert">{{ err('device') }}</p>
       </div>
-      <AndroidEmailWarning v-if="isAndroid" />
+      <div v-if="mismatch" class="qj-androidwarn" role="alert">
+        <QIcon name="phone" :size="26" />
+        <div style="flex: 1; min-width: 0">
+          <strong>{{ t('account.mismatchTitle', { real: nameOf(real), chosen: nameOf(device) }) }}</strong>
+          <p>{{ t('account.mismatchBody') }}</p>
+          <button type="button" class="qj-btn qj-btn--primary qj-btn--block" style="margin-top: 12px" @click="device = real">{{ t('account.mismatchFix', { real: nameOf(real) }) }}</button>
+          <button type="button" class="qj-btn qj-btn--text qj-btn--block" style="margin-top: 6px; white-space: normal" @click="keptOther = true">{{ t('account.mismatchKeep', { chosen: nameOf(device) }) }}</button>
+        </div>
+      </div>
+      <AndroidEmailWarning v-if="isAndroid && !mismatch" />
       <QField v-if="mode === 'start'" id="acc-email" :label="t(isAndroid ? 'account.androidEmail' : 'account.email')" :error="err('email')" v-slot="{ describedBy }">
         <input id="acc-email" v-model="form.email" class="qj-input" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="120" placeholder="name@example.com" :aria-describedby="describedBy" :aria-invalid="!!err('email') || undefined" @blur="touched.add('email')" />
       </QField>

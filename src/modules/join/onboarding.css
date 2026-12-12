@@ -263,3 +263,10 @@ input[type='date'].qj-input::-webkit-date-and-time-value { text-align: left; }
 /* banner */
 .qj-banner { max-width: 1120px; margin: 10px auto 0; padding: 0 16px; }
 .qj-step:has(.qj-signed) .qj-step__title { text-align: center; }
+
+/* ---------- aviso rojo (Android / celular equivocado) ---------- */
+.qj-androidwarn { display: flex; gap: 12px; padding: 16px; border-radius: 12px; background: var(--err-soft); border: 2px solid #c4281b; color: #7a1710; font-size: 15px; line-height: 1.45; }
+.qj-androidwarn svg { flex: none; }
+.qj-androidwarn strong { display: block; font-size: 18px; line-height: 1.25; }
+.qj-androidwarn p { margin: 8px 0 0; }
+.qj-androidwarn .how { font-weight: 600; }

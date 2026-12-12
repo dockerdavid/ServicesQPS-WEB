@@ -9,13 +9,15 @@ import { OnboardingAdminServices } from '../onboarding-admin.services';
 import type { ApproveResult } from '../onboarding.types';
 import { getApiErrorMessage } from '../../../utils/api-error-message';
 
-const props = defineProps<{ applicationId: string; defaultUsername: string; applicantName: string; phone: string; detectedPlatform?: 'ios' | 'android' | null }>();
+const props = defineProps<{ applicationId: string; defaultUsername: string; applicantName: string; phone: string; detectedPlatform?: 'ios' | 'android' | null; browserPlatform?: 'ios' | 'android' | null }>();
 const visible = defineModel<boolean>('visible', { default: false });
 const emit = defineEmits<{ (e: 'approved'): void; (e: 'pending'): void }>();
 
 const username = ref('');
 const notes = ref('');
 const platform = ref<'ios' | 'android' | null>(null);
+const phoneName = (p?: string | null) => (p === 'android' ? 'Android' : 'iPhone');
+const mismatch = computed(() => !!platform.value && !!props.browserPlatform && platform.value !== props.browserPlatform);
 const busy = ref(false);
 const error = ref('');
 const result = ref<ApproveResult | null>(null);
@@ -99,6 +101,10 @@ const copy = async () => {
             <small v-if="detectedPlatform" class="text-gray-500">
                 Según su registro: {{ detectedPlatform === 'android' ? 'Android' : 'iPhone' }}.
             </small>
+            <Message v-if="mismatch" severity="error" :closable="false">
+                <b>Ojo: llenó el registro desde un {{ phoneName(browserPlatform) }}</b>, pero está marcado {{ phoneName(platform) }}.
+                Confírmalo con ella antes de aprobar: si está mal, el link que recibe no le va a servir.
+            </Message>
             <Message v-if="platform === 'android'" severity="warn" :closable="false">
                 <b>Falta agregarla a la cuenta de Google Play.</b> Al aprobar recibirá su usuario y clave, pero todavía no el link.
                 Escálalo con el software developer.
