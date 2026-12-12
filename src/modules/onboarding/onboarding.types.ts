@@ -112,6 +112,8 @@ export interface AdminApplicationDetail extends ApplicationView {
   /** Teléfono confirmado al aprobar y el detectado por el navegador del registro. */
   devicePlatform?: 'ios' | 'android' | null;
   detectedPlatform?: 'ios' | 'android' | null;
+  /** Celular desde el que llenó el registro. */
+  browserPlatform?: 'ios' | 'android' | null;
   /** Solo Android: falta agregarla a Google Play / ya se le envió el link. */
   androidAccess?: 'pending' | 'added' | null;
   androidAddedAt?: string | null;

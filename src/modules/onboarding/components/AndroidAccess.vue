@@ -20,6 +20,8 @@ const copied = ref(false);
 const error = ref('');
 watch(() => props.app, (a) => (url.value = a.androidDownloadUrl ?? ''), { immediate: true });
 
+const confirming = ref(false);
+const mismatch = computed(() => props.app.browserPlatform === 'android' && !props.app.androidAccess);
 const urlValid = computed(() => /^https:\/\/play\.google\.com\/\S+$/.test(url.value.trim()));
 const escalation = computed(() => `QPS: agregar cleaner de Android a Google Play.\nNombre: ${props.name}\nCorreo: ${props.email}\nSolicitud #${props.app.id}`);
 
@@ -72,7 +74,15 @@ const markAdded = () => urlValid.value && run(() => OnboardingAdminServices.andr
         Android: usuaria agregada y link enviado el {{ formatDateTime(app.androidAddedAt) }}.
     </Message>
     <div v-else-if="canManage" class="mt-3">
-        <Button label="Usa Android" icon="pi pi-android" severity="secondary" size="small" outlined :loading="busy" @click="markAndroid" />
+        <Message v-if="mismatch" severity="warn" class="mb-2">
+            <b>{{ name }} llenó el registro desde un Android</b>, pero se aprobó como iPhone: el link que recibió no le sirve. Si usa Android, márcalo aquí.
+        </Message>
+        <Button v-if="!confirming" label="Cambiar a Android" icon="pi pi-android" severity="secondary" size="small" outlined @click="confirming = true" />
+        <div v-else class="flex flex-wrap items-center gap-2">
+            <span>¿Seguro que <b>{{ name }}</b> usa Android?</span>
+            <Button label="Sí, cambiar" size="small" :loading="busy" @click="markAndroid" />
+            <Button label="Cancelar" size="small" text severity="secondary" :disabled="busy" @click="confirming = false" />
+        </div>
         <span v-if="error" class="text-red-700 ml-2">{{ error }}</span>
     </div>
 </template>
