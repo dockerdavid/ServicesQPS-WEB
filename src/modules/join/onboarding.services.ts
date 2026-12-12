@@ -128,6 +128,8 @@ export const OnboardingServices = {
 export type ApiErrorKind =
   | 'network'
   | 'unauthorized'
+  /** La solicitud de esta sesión ya no existe: empezar de cero. */
+  | 'gone'
   | 'consent_required'
   | 'rate_limited'
   | 'disabled'
@@ -154,6 +156,7 @@ export const classifyError = (e: any): ApiErrorInfo => {
   const fieldErrors: Record<string, string> | undefined =
     body.errors && typeof body.errors === 'object' && !Array.isArray(body.errors) ? body.errors : undefined;
 
+  if (status === 401 && body.code === 'APPLICATION_GONE') return { kind: 'gone', status, message };
   if (status === 401) return { kind: 'unauthorized', status, message };
   if (status === 409) {
     const code = String(body.code ?? body.error ?? message ?? '').toLowerCase();

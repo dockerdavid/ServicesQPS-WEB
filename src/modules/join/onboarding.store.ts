@@ -109,6 +109,7 @@ export const useApplicantStore = defineStore('qps-applicant', () => {
     } catch {
       /* ignore */
     }
+    blocking.reverify = false;
     phase.value = 'landing';
     channel?.postMessage({ type: 'signout', tabId });
   };
@@ -141,7 +142,8 @@ export const useApplicantStore = defineStore('qps-applicant', () => {
 
   // ---------------------------------------------------------------- errors
   const handleBlockingError = (info: ApiErrorInfo) => {
-    if (info.kind === 'unauthorized') blocking.reverify = true;
+    if (info.kind === 'gone') signOut();
+    else if (info.kind === 'unauthorized') blocking.reverify = true;
     else if (info.kind === 'disabled') blocking.disabled = true;
     else if (info.kind === 'rate_limited') blocking.rateUntil = Date.now() + (info.retryAfterSec ?? 60) * 1000;
     else if (info.kind === 'consent_required') {
@@ -413,7 +415,8 @@ export const useApplicantStore = defineStore('qps-applicant', () => {
       restorePending();
     } catch (e) {
       const info = classifyError(e);
-      if (info.kind === 'unauthorized') {
+      if (info.kind === 'gone') signOut();
+      else if (info.kind === 'unauthorized') {
         // sesión vencida: re-verificar con el mismo teléfono
         if (phone.value) {
           phase.value = 'landing';
