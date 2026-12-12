@@ -31,6 +31,8 @@ export interface Community {
     showContactsInApp?: boolean;
     gateCode?: string | null;
     buildingCode?: string | null;
+    wifiName?: string | null;
+    wifiPassword?: string | null;
     /** Managers y supervisores no pueden elegir hora en los servicios (quedan a las 00:00). */
     lockScheduleForStaff?: boolean;
     createdAt: Date;
@@ -57,6 +59,8 @@ export interface NewCommunity {
     showContactsInApp?: boolean;
     gateCode?: string | null;
     buildingCode?: string | null;
+    wifiName?: string | null;
+    wifiPassword?: string | null;
     lockScheduleForStaff?: boolean;
     managerUserId: string | null;
     supervisorUserId: string | null;
@@ -76,6 +80,9 @@ export interface CommunityContacts {
     /** Claves de acceso: solo las ven staff, la cleaner asignada (servicio aceptado) y la QA. */
     gateCode: string | null;
     buildingCode: string | null;
+    /** Wi-Fi del complex: la cleaner lo ve en la app al iniciar el servicio. */
+    wifiName: string | null;
+    wifiPassword: string | null;
 }
 
 export const emptyCommunityContacts = (): CommunityContacts => ({
@@ -88,6 +95,8 @@ export const emptyCommunityContacts = (): CommunityContacts => ({
     showContactsInApp: false,
     gateCode: null,
     buildingCode: null,
+    wifiName: null,
+    wifiPassword: null,
 });
 
 export const pickCommunityContacts = (source: Partial<CommunityContacts>): CommunityContacts => ({
@@ -100,6 +109,8 @@ export const pickCommunityContacts = (source: Partial<CommunityContacts>): Commu
     showContactsInApp: source.showContactsInApp ?? false,
     gateCode: source.gateCode?.trim() || null,
     buildingCode: source.buildingCode?.trim() || null,
+    wifiName: source.wifiName?.trim() || null,
+    wifiPassword: source.wifiPassword?.trim() || null,
 });
 
 export interface Company {
