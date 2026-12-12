@@ -1,9 +1,12 @@
 <script setup lang="ts">
+import { computed } from 'vue';
+import AndroidEmailWarning from '../components/AndroidEmailWarning.vue';
 import QField from '../components/QField.vue';
 import QIcon from '../components/QIcon.vue';
 import StepShell from '../components/StepShell.vue';
 import { t } from '../onboarding.i18n';
 import { useStepForm } from '../useStepForm';
+import { detectDevice } from '../utils/device';
 import { formatUsPhone, isValidEmail } from '../utils/validators';
 
 /** Paso 1 ya verificado: nombre y email editables; el teléfono es la credencial. */
@@ -18,7 +21,8 @@ const validate = (d: Record<string, any>) => {
   else if (!isValidEmail(d.email)) e.email = 'email';
   return e;
 };
-const { d, err, blur, focus, submit, busy, formError } = useStepForm('account', validate);
+const { store, d, err, blur, focus, submit, busy, formError } = useStepForm('account', validate);
+const isAndroid = computed(() => (store.app?.devicePlatform ?? detectDevice()) === 'android');
 const next = async () => (await submit()) && emit('next');
 </script>
 
@@ -33,7 +37,8 @@ const next = async () => (await submit()) && emit('next');
           <input id="account-lastName" v-model="d.lastName" class="qj-input" autocomplete="family-name" maxlength="60" :aria-describedby="describedBy" :aria-invalid="!!err('lastName') || undefined" @focus="focus" @blur="blur('lastName')" />
         </QField>
       </div>
-      <QField id="account-email" :label="t('account.email')" :error="err('email')" v-slot="{ describedBy }">
+      <AndroidEmailWarning v-if="isAndroid" />
+      <QField id="account-email" :label="t(isAndroid ? 'account.androidEmail' : 'account.email')" :error="err('email')" v-slot="{ describedBy }">
         <input id="account-email" v-model="d.email" class="qj-input" type="email" inputmode="email" autocomplete="email" maxlength="120" :aria-describedby="describedBy" :aria-invalid="!!err('email') || undefined" @focus="focus" @blur="blur('email')" />
       </QField>
       <QField id="account-phone" :label="t('account.phone')" v-slot="{ describedBy }">

@@ -9,12 +9,13 @@ import { OnboardingAdminServices } from '../onboarding-admin.services';
 import type { ApproveResult } from '../onboarding.types';
 import { getApiErrorMessage } from '../../../utils/api-error-message';
 
-const props = defineProps<{ applicationId: string; defaultUsername: string; applicantName: string; phone: string }>();
+const props = defineProps<{ applicationId: string; defaultUsername: string; applicantName: string; phone: string; detectedPlatform?: 'ios' | 'android' | null }>();
 const visible = defineModel<boolean>('visible', { default: false });
 const emit = defineEmits<{ (e: 'approved'): void; (e: 'pending'): void }>();
 
 const username = ref('');
 const notes = ref('');
+const platform = ref<'ios' | 'android' | null>(null);
 const busy = ref(false);
 const error = ref('');
 const result = ref<ApproveResult | null>(null);
@@ -26,6 +27,7 @@ watch(visible, (open) => {
     if (open) {
         username.value = props.defaultUsername;
         notes.value = '';
+        platform.value = props.detectedPlatform ?? null;
         error.value = '';
         copied.value = false;
         result.value = null;
@@ -37,13 +39,14 @@ watch(visible, (open) => {
 });
 
 const approve = async () => {
-    if (!usernameValid.value || busy.value) return;
+    if (!usernameValid.value || !platform.value || busy.value) return;
     busy.value = true;
     error.value = '';
     try {
         const res = await OnboardingAdminServices.approve(props.applicationId, {
             username: username.value.trim(),
             notes: notes.value.trim() || undefined,
+            platform: platform.value,
         });
         if (res.pending) {
             visible.value = false;
@@ -83,11 +86,23 @@ const copy = async () => {
         <div v-if="!result" class="flex flex-col gap-3">
             <p class="m-0 text-sm text-gray-600">
                 Se creará el usuario <b>Cleaner</b> de <b>{{ applicantName }}</b> con una contraseña temporal
-                (deberá cambiarla al entrar) y se le enviará un SMS a {{ phone }} con sus datos de acceso y el link de la app.
+                (deberá cambiarla al entrar) y se le enviará un SMS a {{ phone }} con sus datos de acceso.
             </p>
             <label for="approve-username" class="font-semibold text-sm">Usuario (email)</label>
             <InputText id="approve-username" v-model="username" autocomplete="off" :invalid="!!username && !usernameValid" />
             <small v-if="username && !usernameValid" class="text-red-600">Debe ser un email válido.</small>
+            <span class="font-semibold text-sm">¿La cleaner usa Android?</span>
+            <div class="flex gap-2">
+                <Button label="No, iPhone" icon="pi pi-apple" :outlined="platform !== 'ios'" severity="secondary" :aria-pressed="platform === 'ios'" @click="platform = 'ios'" />
+                <Button label="Sí, Android" icon="pi pi-android" :outlined="platform !== 'android'" severity="secondary" :aria-pressed="platform === 'android'" @click="platform = 'android'" />
+            </div>
+            <small v-if="detectedPlatform" class="text-gray-500">
+                Según su registro: {{ detectedPlatform === 'android' ? 'Android' : 'iPhone' }}.
+            </small>
+            <Message v-if="platform === 'android'" severity="warn" :closable="false">
+                <b>Falta agregarla a la cuenta de Google Play.</b> Al aprobar recibirá su usuario y clave, pero todavía no el link.
+                Escálalo con el software developer.
+            </Message>
             <label for="approve-notes" class="font-semibold text-sm">Notas internas (opcional)</label>
             <Textarea id="approve-notes" v-model="notes" rows="2" auto-resize />
             <Message v-if="error" severity="error">{{ error }}</Message>
@@ -110,12 +125,16 @@ const copy = async () => {
                     <div class="text-xs uppercase tracking-wide text-gray-500">Link de descarga (iPhone, un solo uso)</div>
                     <a :href="result.download.iosUrl" target="_blank" rel="noopener" class="break-all text-sm">{{ result.download.iosUrl }}</a>
                 </div>
-                <Button :label="copied ? 'Copiado' : 'Copiar usuario, contraseña y link'" :icon="copied ? 'pi pi-check' : 'pi pi-copy'"
+                <Button :label="copied ? 'Copiado' : result.download?.iosUrl ? 'Copiar usuario, contraseña y link' : 'Copiar usuario y contraseña'" :icon="copied ? 'pi pi-check' : 'pi pi-copy'"
                     :severity="copied ? 'success' : 'secondary'" outlined @click="copy" />
             </div>
+            <Message v-if="result.download?.androidPending" severity="warn" :closable="false">
+                <b>Usa Android: falta agregarla a Google Play.</b> Al cerrar, en la solicitud encuentras el mensaje para el
+                software developer y el botón <b>Usuaria agregada</b>, que le envía el link.
+            </Message>
             <p class="m-0 text-sm flex items-start gap-2 text-gray-700">
                 <i class="pi pi-send mt-0.5" />
-                <span>Se envía un SMS a {{ phone }} con el usuario, la contraseña temporal y el link de la app. Si no le llega, entrégale estos datos por otro medio.</span>
+                <span>Se envía un SMS a {{ phone }} con el usuario y la contraseña temporal{{ result.download?.androidPending ? '' : ', y el link de la app' }}. Si no le llega, entrégale estos datos por otro medio.</span>
             </p>
             <Message v-if="result.download?.noCodesLeft" severity="error" :closable="false">
                 <b>No quedan códigos de descarga de iPhone.</b> El SMS salió sin link de descarga: hay que pedir más códigos en Apple Business y cargarlos.
@@ -131,7 +150,7 @@ const copy = async () => {
         <template #footer>
             <template v-if="!result">
                 <Button label="Cancelar" text severity="secondary" :disabled="busy" @click="visible = false" />
-                <Button label="Aprobar y crear usuario" icon="pi pi-check" severity="success" :disabled="!usernameValid" :loading="busy" @click="approve" />
+                <Button label="Aprobar y crear usuario" icon="pi pi-check" severity="success" :disabled="!usernameValid || !platform" :loading="busy" @click="approve" />
             </template>
             <Button v-else label="Listo" icon="pi pi-check" @click="visible = false" />
         </template>

@@ -8,6 +8,7 @@ import {
 import ApplicationStatusTag from './components/ApplicationStatusTag.vue';
 import RevealValue from './components/RevealValue.vue';
 import SecureFileViewer from './components/SecureFileViewer.vue';
+import AndroidAccess from './components/AndroidAccess.vue';
 import ApproveDialog from './components/ApproveDialog.vue';
 import RejectDialog from './components/RejectDialog.vue';
 import RequestChangesDialog from './components/RequestChangesDialog.vue';
@@ -290,7 +291,7 @@ const AUDIT_LABELS: Record<string, string> = {
     step_saved: 'Paso guardado', file_uploaded: 'Archivo subido', file_deleted: 'Archivo eliminado',
     submitted: 'Enviada por el aspirante', resubmitted: 'Reenviada con correcciones', withdrawn: 'Retirada por el aspirante',
     start_review: 'Revisión iniciada', reveal: 'Dato sensible revelado', file_viewed: 'Archivo visto/descargado',
-    approved: 'Aprobada', rejected: 'Rechazada', changes_requested: 'Correcciones pedidas', purged: 'Datos sensibles purgados (retención)',
+    approved: 'Aprobada', android_pending: 'Marcada como Android', android_added: 'Agregada a Google Play, link enviado', rejected: 'Rechazada', changes_requested: 'Correcciones pedidas', purged: 'Datos sensibles purgados (retención)',
 };
 const REVEAL_LABELS: Record<string, string> = { ssn: 'SSN / TIN', accountNumber: 'Número de cuenta', routingNumber: 'Routing', idNumber: 'Número de ID' };
 const STATUS_ES: Record<string, string> = { draft: 'borrador', rejected: 'rechazada', withdrawn: 'retirada' };
@@ -409,6 +410,8 @@ const breadcrumb = computed(() => [
                     Aprobada el {{ formatDateTime(app.decidedAt) }}.
                     <router-link v-if="app.userId" :to="{ name: 'users-edit', params: { id: app.userId } }" class="underline font-semibold">Ver usuario creado</router-link>
                 </Message>
+                <AndroidAccess v-if="app.status === 'approved'" :app="app" :name="name" :email="contact.email || ''" :phone="contact.phone || ''"
+                    :can-manage="canManage" @done="(pending, message) => afterAction(pending, message)" />
                 <Message v-if="checkSummary.error > 0 && canDecide" severity="error" size="small" class="mt-4">
                     Hay {{ checkSummary.error }} chequeo(s) automático(s) en rojo. Revísalos antes de aprobar.
                 </Message>
@@ -589,7 +592,7 @@ const breadcrumb = computed(() => [
 
         <SecureFileViewer v-model:visible="viewerOpen" v-model:index="viewerIndex" :files="viewableFiles" :applicant-name="name" />
         <ApproveDialog v-model:visible="approveOpen" :application-id="app.id" :default-username="contact.email"
-            :applicant-name="name" :phone="contact.phone" @approved="afterAction(false)" @pending="afterAction(true)" />
+            :applicant-name="name" :phone="contact.phone" :detected-platform="app.detectedPlatform" @approved="afterAction(false)" @pending="afterAction(true)" />
         <RejectDialog v-model:visible="rejectOpen" :application-id="app.id" :applicant-name="name"
             @done="(pending) => afterAction(pending, 'Solicitud rechazada')" />
         <RequestChangesDialog v-model:visible="changesOpen" :application-id="app.id" :initial="status === 'needs_changes' ? app.changeRequests : []"

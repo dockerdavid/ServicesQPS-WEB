@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue';
+import AndroidEmailWarning from '../components/AndroidEmailWarning.vue';
 import QField from '../components/QField.vue';
 import QIcon from '../components/QIcon.vue';
 import StepShell from '../components/StepShell.vue';
@@ -7,6 +8,7 @@ import { lang, t } from '../onboarding.i18n';
 import { OnboardingServices, classifyError } from '../onboarding.services';
 import { useApplicantStore } from '../onboarding.store';
 import { formatUsPhone, isValidEmail, toE164 } from '../utils/validators';
+import { detectDevice } from '../utils/device';
 import { errorText } from '../useStepForm';
 import { useCountdown } from '../useCountdown';
 
@@ -21,6 +23,12 @@ const form = reactive({
   email: props.initial?.email ?? '',
   phone: props.initial?.phone ? formatUsPhone(props.initial.phone) : '',
 });
+/** Se sugiere por el navegador, pero lo confirma ella (puede registrarse en otro equipo). */
+const device = ref<'ios' | 'android' | null>(detectDevice());
+const isAndroid = computed(() => props.mode === 'start' && device.value === 'android');
+const emailAgain = ref('');
+const googleConfirmed = ref(false);
+const sameEmail = computed(() => emailAgain.value.trim().toLowerCase() === form.email.trim().toLowerCase());
 const touched = reactive(new Set<string>());
 const showAll = ref(false);
 const busy = ref(false);
@@ -34,12 +42,23 @@ const errors = computed(() => {
     if (form.lastName.trim().length < 1) e.lastName = 'required';
     if (!form.email.trim()) e.email = 'required';
     else if (!isValidEmail(form.email)) e.email = 'email';
+    if (!device.value) e.device = 'required';
+    if (isAndroid.value) {
+      if (!emailAgain.value.trim()) e.emailAgain = 'required';
+      else if (!sameEmail.value) e.emailAgain = 'emailMismatch';
+      if (!googleConfirmed.value) e.googleConfirmed = 'androidConfirmError';
+    }
   }
   if (!form.phone.trim()) e.phone = 'required';
   else if (!toE164(form.phone)) e.phone = 'phone';
   return e;
 });
-const err = (f: string) => ((showAll.value || touched.has(f)) && errors.value[f] ? errorText(errors.value[f]) : null);
+const OWN_ERRORS = ['emailMismatch', 'androidConfirmError'];
+const err = (f: string) => {
+  const code = errors.value[f];
+  if (!code || !(showAll.value || touched.has(f))) return null;
+  return OWN_ERRORS.includes(code) ? t(`account.${code}`) : errorText(code);
+};
 
 const onPhone = (e: Event) => {
   const el = e.target as HTMLInputElement;
@@ -66,6 +85,7 @@ const submit = async () => {
         firstName: form.firstName.trim().replace(/\s+/g, ' '),
         lastName: form.lastName.trim().replace(/\s+/g, ' '),
         language: lang.value,
+        devicePlatform: device.value ?? undefined,
       });
     } else {
       await OnboardingServices.resume({ phone });
@@ -110,9 +130,31 @@ const rateMsg = computed(() => (rate.running.value ? t('errors.rateLimited', { s
           <input id="acc-last" v-model="form.lastName" class="qj-input" autocomplete="family-name" autocapitalize="words" maxlength="60" :aria-describedby="describedBy" :aria-invalid="!!err('lastName') || undefined" @blur="touched.add('lastName')" />
         </QField>
       </div>
-      <QField v-if="mode === 'start'" id="acc-email" :label="t('account.email')" :error="err('email')" v-slot="{ describedBy }">
+      <div v-if="mode === 'start'" role="radiogroup" :aria-label="t('account.device')">
+        <p class="qj-device__label">{{ t('account.device') }}</p>
+        <div class="qj-choices qj-choices--2">
+          <label v-for="o in (['ios', 'android'] as const)" :key="o" class="qj-choice" :class="{ 'is-on': device === o }">
+            <input v-model="device" type="radio" name="qj-device" :value="o" :aria-invalid="!!err('device') || undefined" />
+            <span class="mark" />
+            <span class="qj-choice__t">{{ o === 'ios' ? 'iPhone' : 'Android' }}</span>
+          </label>
+        </div>
+        <p v-if="err('device')" class="qj-device__err" role="alert">{{ err('device') }}</p>
+      </div>
+      <AndroidEmailWarning v-if="isAndroid" />
+      <QField v-if="mode === 'start'" id="acc-email" :label="t(isAndroid ? 'account.androidEmail' : 'account.email')" :error="err('email')" v-slot="{ describedBy }">
         <input id="acc-email" v-model="form.email" class="qj-input" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" maxlength="120" placeholder="name@example.com" :aria-describedby="describedBy" :aria-invalid="!!err('email') || undefined" @blur="touched.add('email')" />
       </QField>
+      <QField v-if="isAndroid" id="acc-email2" :label="t('account.androidEmailAgain')" :error="err('emailAgain')" v-slot="{ describedBy }">
+        <input id="acc-email2" v-model="emailAgain" class="qj-input" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" :aria-describedby="describedBy" :aria-invalid="!!err('emailAgain') || undefined" @paste.prevent @blur="touched.add('emailAgain')" />
+      </QField>
+      <div v-if="isAndroid">
+        <label class="qj-device__check">
+          <input v-model="googleConfirmed" type="checkbox" :aria-invalid="!!err('googleConfirmed') || undefined" />
+          <span>{{ t('account.androidConfirm') }}</span>
+        </label>
+        <p v-if="err('googleConfirmed')" class="qj-device__err" role="alert">{{ err('googleConfirmed') }}</p>
+      </div>
       <QField id="acc-phone" :label="t('account.phone')" :error="err('phone')" :hint="t('account.phoneHint')" v-slot="{ describedBy }">
         <div class="qj-inputwrap qj-inputwrap--prefix">
           <span class="qj-prefix" aria-hidden="true">+1</span>
@@ -128,3 +170,10 @@ const rateMsg = computed(() => (rate.running.value ? t('errors.rateLimited', { s
     </p>
   </StepShell>
 </template>
+
+<style>
+.qj-device__label { margin: 0 0 8px; font-weight: 600; font-size: 15px; }
+.qj-device__check { display: flex; gap: 10px; align-items: flex-start; font-weight: 600; font-size: 15px; cursor: pointer; }
+.qj-device__check input { width: 22px; height: 22px; flex: none; accent-color: var(--navy); }
+.qj-device__err { margin: 8px 0 0; color: #8f1c13; font-weight: 600; font-size: 14px; }
+</style>
