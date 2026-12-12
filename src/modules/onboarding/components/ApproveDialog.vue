@@ -91,10 +91,10 @@ const copy = async () => {
             <label for="approve-username" class="font-semibold text-sm">Usuario (email)</label>
             <InputText id="approve-username" v-model="username" autocomplete="off" :invalid="!!username && !usernameValid" />
             <small v-if="username && !usernameValid" class="text-red-600">Debe ser un email válido.</small>
-            <span class="font-semibold text-sm">¿La cleaner usa Android?</span>
+            <span class="font-semibold text-sm">¿Qué celular usa la cleaner?</span>
             <div class="flex gap-2">
-                <Button label="No, iPhone" icon="pi pi-apple" :outlined="platform !== 'ios'" severity="secondary" :aria-pressed="platform === 'ios'" @click="platform = 'ios'" />
-                <Button label="Sí, Android" icon="pi pi-android" :outlined="platform !== 'android'" severity="secondary" :aria-pressed="platform === 'android'" @click="platform = 'android'" />
+                <Button label="iPhone" icon="pi pi-apple" :outlined="platform !== 'ios'" severity="secondary" :aria-pressed="platform === 'ios'" @click="platform = 'ios'" />
+                <Button label="Android" icon="pi pi-android" :outlined="platform !== 'android'" severity="secondary" :aria-pressed="platform === 'android'" @click="platform = 'android'" />
             </div>
             <small v-if="detectedPlatform" class="text-gray-500">
                 Según su registro: {{ detectedPlatform === 'android' ? 'Android' : 'iPhone' }}.
