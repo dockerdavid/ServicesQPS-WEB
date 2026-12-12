@@ -4,6 +4,8 @@ import { useRoute } from 'vue-router';
 import axios from 'axios';
 import moment from 'moment-timezone';
 import { Button, Textarea } from 'primevue';
+import ApprovalDetails from './ApprovalDetails.vue';
+import type { ApprovalDetail } from './approvals.services';
 
 /**
  * Página pública del enlace que llega por SMS a cada super admin: muestra la
@@ -13,6 +15,8 @@ import { Button, Textarea } from 'primevue';
 interface LinkView {
     code: string;
     summary: string;
+    details?: ApprovalDetail[];
+    dataLost?: boolean;
     method: string;
     requesterName: string | null;
     createdAt: string;
@@ -102,12 +106,17 @@ onMounted(load);
                 <p class="eyebrow">Solicitud {{ data.code }}</p>
                 <h1>{{ data.requesterName || 'Admin Papel' }} quiere:</h1>
                 <p class="summary">{{ data.summary }}</p>
+                <ApprovalDetails v-if="data.details?.length" :details="data.details" />
                 <p class="muted small">{{ createdLabel }}<span v-if="data.adminName"> · Para {{ data.adminName }}</span></p>
 
                 <div class="status" :class="statusInfo.cls">{{ statusInfo.label }}</div>
                 <p v-if="!isPending && data.comment" class="small"><strong>Comentario:</strong> {{ data.comment }}</p>
                 <p v-if="data.status === 'failed' && data.error" class="small bad-text">{{ data.error }}</p>
 
+                <p v-if="data.dataLost" class="error">
+                    Los datos de esta solicitud se perdieron por un error del sistema, así que no se puede aprobar.
+                    Pídele a {{ data.requesterName || 'quien la envió' }} que la envíe de nuevo. Esta la puedes rechazar.
+                </p>
                 <template v-if="isPending">
                     <label for="comment" class="small muted">Comentario (opcional)</label>
                     <Textarea id="comment" v-model="comment" rows="3" auto-resize class="w-full"
@@ -116,7 +125,7 @@ onMounted(load);
                         <Button label="Rechazar" severity="danger" outlined icon="pi pi-times"
                             :loading="sending === 'reject'" :disabled="!!sending" @click="decide('reject')" />
                         <Button label="Aprobar" severity="success" icon="pi pi-check"
-                            :loading="sending === 'approve'" :disabled="!!sending" @click="decide('approve')" />
+                            :loading="sending === 'approve'" :disabled="!!sending || data.dataLost" @click="decide('approve')" />
                     </div>
                 </template>
                 <p v-else-if="data.used" class="muted small center">Ya usaste este enlace.</p>
