@@ -118,8 +118,8 @@ const createEntity = async (leave: boolean) => {
     props.inputs.forEach((input) => {
       entityData.value[input.inputId] = input.defaultValue ?? '';
     });
-  } catch (error) {
-    showToast(toast, { severity: 'error', summary: 'Error creating', detail: "Wasn't created" });
+  } catch (error: any) {
+    showToast(toast, { severity: 'error', summary: 'Error creating', detail: error?.userMessage ?? "Wasn't created" });
   } finally {
     isFormSubmitted.value = false;
   }

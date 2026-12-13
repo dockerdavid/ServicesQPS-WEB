@@ -13,7 +13,9 @@ import type { Service } from '../../interfaces/services/services.interface';
 import { showToast } from '../../utils/show-toast';
 import MyMapPicker from '../shared/components/MyMapPicker.vue';
 import CommunityContactsFields from './components/CommunityContactsFields.vue';
-import { emptyCommunityContacts, pickCommunityContacts } from '../../interfaces/communities/communities.interface';
+import CommunityVendorsFields from './components/CommunityVendorsFields.vue';
+import { emptyCommunityContacts, pickCommunityContacts, pickCommunityVendors } from '../../interfaces/communities/communities.interface';
+import type { CommunityVendor } from '../../interfaces/communities/communities.interface';
 import CommunityBlackoutsPanel from './components/CommunityBlackoutsPanel.vue';
 
 interface EntityData {
@@ -24,7 +26,6 @@ interface EntityData {
   useWax: boolean;
   isActive: boolean;
   lockScheduleForStaff: boolean;
-  vendorUserId: string | null;
   latitude: number | null;
   longitude: number | null;
 }
@@ -38,7 +39,6 @@ interface UpdateCommunityData {
   useWax: boolean;
   isActive: boolean;
   lockScheduleForStaff: boolean;
-  vendorUserId: string | null;
   latitude: number | null;
   longitude: number | null;
 }
@@ -48,6 +48,7 @@ const toast = useToast();
 const currentCommunityId = route.params.id as string;
 const managers = ref<{ data: User[] }>({ data: [] });
 const vendedores = ref<User[]>([]);
+const vendors = ref<CommunityVendor[]>([]);
 const rangeStartDate = ref<Date | null>(null);
 const rangeEndDate = ref<Date | null>(null);
 const rangeServices = ref<Service[]>([]);
@@ -65,7 +66,6 @@ const entityData = ref<EntityData>({
   useWax: false,
   isActive: true,
   lockScheduleForStaff: false,
-  vendorUserId: null,
   latitude: null,
   longitude: null
 });
@@ -159,7 +159,6 @@ const loadData = async (id: string) => {
     useWax: communityResult.useWax ?? false,
     isActive: communityResult.isActive ?? true,
     lockScheduleForStaff: communityResult.lockScheduleForStaff ?? false,
-    vendorUserId: communityResult.vendorUser?.id ?? communityResult.vendorUserId ?? null,
     // El API las manda como string (columna decimal); el mapa trabaja con number.
     latitude: communityResult.latitude !== null && communityResult.latitude !== undefined
       ? Number(communityResult.latitude)
@@ -170,6 +169,7 @@ const loadData = async (id: string) => {
   };
 
   contacts.value = pickCommunityContacts(communityResult);
+  vendors.value = communityResult.vendors ?? [];
 
   return {
     ...communityResult,
@@ -347,7 +347,7 @@ const updateEntity = async (id: string, data: any) => {
     useWax: entityData.value.useWax,
     isActive: entityData.value.isActive,
     lockScheduleForStaff: entityData.value.lockScheduleForStaff,
-    vendorUserId: entityData.value.vendorUserId || null,
+    vendors: pickCommunityVendors(vendors.value),
     id: id,
     managerUserId: manager?.id || null,
     supervisorUserId: supervisor?.id || null,
@@ -416,21 +416,7 @@ const updateEntity = async (id: string, data: any) => {
       />
       <CommunityContactsFields v-model="contacts" />
 
-      <fieldset>
-        <label for="vendorUserId">Vendedor asociado
-          <small class="text-gray-400">(cobra comisión por este complex)</small>
-        </label>
-        <Select
-          inputId="vendorUserId"
-          v-model="entityData.vendorUserId"
-          :options="vendedores"
-          optionLabel="name"
-          optionValue="id"
-          placeholder="Sin vendedor asociado"
-          showClear
-          class="w-full md:w-80"
-        />
-      </fieldset>
+      <CommunityVendorsFields v-model="vendors" :options="vendedores" />
 
       <fieldset>
         <label for="isActive">Comunidad activa

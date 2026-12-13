@@ -18,6 +18,8 @@ export interface Community {
     vendorUserId: string | null;
     vendorUser: { id: string; name: string } | null;
     vendorCommissionRate: string | null;
+    /** Vendedores vigentes con su porcentaje (solo lo recibe la oficina). */
+    vendors?: CommunityVendor[];
     /** TypeORM devuelve las columnas decimal como string. */
     latitude: string | null;
     longitude: string | null;
@@ -42,12 +44,30 @@ export interface Community {
     company: Company;
 }
 
+export interface CommunityVendor {
+    vendorUserId: string;
+    /** 0.2 = 20% de lo facturado. */
+    rate: number;
+    /** Desde qué fecha rige (YYYY-MM-DD). */
+    from: string;
+    name?: string;
+}
+
+/** Lo que se envía al API; avisa si quedó una fila sin vendedor. */
+export const pickCommunityVendors = (vendors: CommunityVendor[]): CommunityVendor[] => {
+    if (vendors.some((v) => !v.vendorUserId)) {
+        const message = 'Elige el vendedor o quita la fila vacía.';
+        throw Object.assign(new Error(message), { userMessage: message });
+    }
+    return vendors.map(({ vendorUserId, rate, from }) => ({ vendorUserId: String(vendorUserId), rate, from }));
+};
+
 export interface NewCommunity {
     communityName: string;
     showInReports: boolean;
     useWax?: boolean;
     isActive?: boolean;
-    vendorUserId?: string | null;
+    vendors?: CommunityVendor[];
     latitude?: number | null;
     longitude?: number | null;
     maintenanceSupervisorName?: string | null;

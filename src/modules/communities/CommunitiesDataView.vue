@@ -58,8 +58,10 @@ const headers = [
         style: 'width: 12%',
         // El nombre de la cuenta trae "(Vendedor)" al final; en una columna que
         // ya se llama Vendedor sobra, y ocupa ancho que hace falta.
-        format: (_value: any, row: any) => row.vendorUser?.name
-            ? `<span class="text-blue-600">💼 ${row.vendorUser.name.replace(/\s*\(Vendedor\)\s*$/i, '')}</span>`
+        format: (_value: any, row: any) => (row.vendors ?? []).length
+            ? row.vendors
+                .map((v: any) => `<div class="text-blue-600">💼 ${v.name.replace(/\s*\(Vendedor\)\s*$/i, '')} ${Math.round(v.rate * 1000) / 10}%</div>`)
+                .join('')
             : '<span class="text-gray-400">—</span>'
     },
     {

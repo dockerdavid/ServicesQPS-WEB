@@ -149,8 +149,13 @@ const updateEntity = async () => {
 
 
 
-  } catch (error) {
-    showToast(toast, { severity: 'error', summary: "Entity wasn't updated", detail: `Entity ${entityId}` });
+  } catch (error: any) {
+    const reason = error?.userMessage ?? error?.response?.data?.message;
+    showToast(toast, {
+      severity: 'error',
+      summary: "Entity wasn't updated",
+      detail: reason ? String([reason].flat().join(' ')) : `Entity ${entityId}`,
+    });
   } finally {
     isFormSubmitted.value = false;
   }

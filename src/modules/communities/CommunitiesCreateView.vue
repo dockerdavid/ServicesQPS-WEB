@@ -3,12 +3,14 @@
 import { CommunitiesServices } from './communities.services';
 import { CompaniesServices } from '../companies/companies.services';
 import { UsersServices } from '../users/users.services';
-import { emptyCommunityContacts, pickCommunityContacts } from '../../interfaces/communities/communities.interface';
-import type { NewCommunity } from '../../interfaces/communities/communities.interface';
+import { emptyCommunityContacts, pickCommunityContacts, pickCommunityVendors } from '../../interfaces/communities/communities.interface';
+import type { CommunityVendor, NewCommunity } from '../../interfaces/communities/communities.interface';
 import type { InputConfig } from 'src/interfaces/input-config.interface';
 import GenericCreateForm from '../shared/views/GenericCreateForm.vue';
 import MyMapPicker from '../shared/components/MyMapPicker.vue';
 import CommunityContactsFields from './components/CommunityContactsFields.vue';
+import CommunityVendorsFields from './components/CommunityVendorsFields.vue';
+import type { User } from '../../interfaces/users/users.interface';
 import { ref } from 'vue';
 
 const breadcrumbRoutes = [
@@ -20,11 +22,12 @@ const inputs:InputConfig[] = [
   { inputId: 'communityName', label: 'Nombre de la comunidad', inputType: 'input',  },
   { inputId: 'managerUserId', label: 'Manager', inputType: 'select',  },
   { inputId: 'companyId', label: 'Compañía', inputType: 'select', },
-  { inputId: 'vendorUserId', label: 'Vendedor asociado', inputType: 'select', required: false },
   { inputId: 'isActive', label: 'Comunidad activa', inputType: 'switch', required: false, defaultValue: true },
   { inputId: 'useWax', label: 'Utiliza cera (wax)', inputType: 'switch', required: false, defaultValue: false },
   { inputId: 'lockScheduleForStaff', label: 'Bloquear hora para managers y supervisores', inputType: 'switch', required: false, defaultValue: false },
 ];
+
+const vendorOptions = ref<User[]>([]);
 
 const loadOptions = async () => {
   // Los vendedores se piden aparte y filtrados por el API: el tope de `take`
@@ -37,21 +40,24 @@ const loadOptions = async () => {
     UsersServices.getUsers(undefined, 150, false, true, '8'),
   ]);
 
+  // Rol 8 = Vendedor asociado. Cobra comisión por los complex que trae.
+  vendorOptions.value = vendedores.data;
+
   return {
     managerUserId: [...managers.data, ...supervisors.data]
       .map((user) => ({ label: user.name, value: user.id })),
     companyId: companies.data.map((company) => ({ label: company.companyName, value: company.id })),
-    // Rol 8 = Vendedor asociado. Cobra comisión por los complex que trae.
-    vendorUserId: vendedores.data.map((user) => ({ label: user.name, value: user.id })),
   };
 };
 
 // Contactos del complex: viven fuera del entityData generico para no
 // depender de los inputs del formulario.
 const contacts = ref(emptyCommunityContacts());
+const vendors = ref<CommunityVendor[]>([]);
 
 const createEntity = async (data: NewCommunity) => {
-  await CommunitiesServices.createCommunity({ ...data, ...pickCommunityContacts(contacts.value) });
+  await CommunitiesServices.createCommunity({ ...data, ...pickCommunityContacts(contacts.value), vendors: pickCommunityVendors(vendors.value) });
+  vendors.value = [];
   contacts.value = emptyCommunityContacts();
 };
 </script>
@@ -70,6 +76,7 @@ const createEntity = async (data: NewCommunity) => {
         v-model:longitude="entityData.longitude"
       />
       <CommunityContactsFields v-model="contacts" />
+      <CommunityVendorsFields v-model="vendors" :options="vendorOptions" />
     </template>
   </GenericCreateForm>
 </template>
