@@ -114,6 +114,7 @@ const remove = (index: number) => {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  min-width: 0;
 }
 
 .community-vendors__empty {
@@ -125,7 +126,11 @@ const remove = (index: number) => {
   display: grid;
   grid-template-columns: minmax(12rem, 1fr) 8rem 12rem auto;
   gap: 0.75rem;
-  align-items: end;
+  align-items: start;
+}
+
+.community-vendors__row > button {
+  align-self: end;
 }
 
 .community-vendors__field {
