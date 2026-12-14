@@ -581,6 +581,7 @@ const updateEntity = async (id: string, data: any) => {
 <style scoped>
 .community-services-panel {
   grid-column: 1 / -1;
+  min-width: 0;
   border: 1px solid var(--p-surface-200);
   border-radius: 8px;
   padding: 1rem;
